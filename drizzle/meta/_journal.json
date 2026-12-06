@@ -78,6 +78,13 @@
       "when": 1792759754847,
       "tag": "0010_document_packages",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796586784711,
+      "tag": "0011_bank_operations",
+      "breakpoints": true
     }
   ]
 }

@@ -65,7 +65,7 @@ it('restores schema 5 archives and legacy JSON, while schema 9 preserves archive
   const file = path.join(directory, info.id);
   const bytes = await readFile(file), offset = bytes.indexOf(10) + 1;
   const header = JSON.parse(bytes.subarray(0, offset).toString());
-  expect(header.schema).toBe(9);
+  expect(header.schema).toBe(10);
   await db.update(s.invoices).set({ archivedAt: null }).where(eq(s.invoices.id, invoice.id));
   expect((await service.restoreBackup(info.id)).success).toBe(true);
   expect((await db.select().from(s.invoices).where(eq(s.invoices.id, invoice.id)))[0]).toEqual(invoice);

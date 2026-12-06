@@ -53,7 +53,7 @@ function archiveKey() {
 /** A repeatable-read cursor snapshot with bounded batches and stream backpressure. */
 export async function writeArchive(database: typeof db, objects: ObjectStore, target: string, meta: Meta) {
   const key = archiveKey(), iv = randomBytes(12);
-  const header = Buffer.from(JSON.stringify({ format: 'fdb1', schema: 9, ...meta, encrypted: !!key, iv: iv.toString('base64') }) + '\n');
+  const header = Buffer.from(JSON.stringify({ format: 'fdb1', schema: 10, ...meta, encrypted: !!key, iv: iv.toString('base64') }) + '\n');
   const cipher = key ? createCipheriv('aes-256-gcm', key, iv) : undefined;
   cipher?.setAAD(header);
   const temporary = target + '.tmp';
@@ -108,7 +108,7 @@ export async function* readArchive(file: string): AsyncGenerator<ArchiveItem> {
     if (newline < 0) throw new Error('Invalid archive header');
     const header = probe.subarray(0, newline + 1);
     const meta = JSON.parse(header.toString());
-    if (meta.format !== 'fdb1' || ![5, 6, 7, 8, 9].includes(meta.schema) || typeof meta.encrypted !== 'boolean') throw new Error('Unsupported archive');
+    if (meta.format !== 'fdb1' || ![5, 6, 7, 8, 9, 10].includes(meta.schema) || typeof meta.encrypted !== 'boolean') throw new Error('Unsupported archive');
     const key = meta.encrypted ? archiveKey() : null;
     if (meta.encrypted && !key) throw new Error('Missing archive encryption key');
     const input = createReadStream(file, { fd: handle.fd, autoClose: false, start: header.length, end: size - 1 - (meta.encrypted ? 16 : 0) });

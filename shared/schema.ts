@@ -489,3 +489,40 @@ export type ServiceType = 'one_time' | 'periodic';
 export type PeriodUnit = 'month' | 'day' | 'hour';
 export type Frequency = 'monthly' | 'quarterly' | 'yearly';
 export type AssistantActionType = 'transfer_funds' | 'transfer_funds_delete' | 'create_invoice' | 'update_invoice' | 'delete_invoice' | 'create_expense' | 'update_expense' | 'delete_expense' | 'create_client' | 'update_client' | 'delete_client' | 'create_partner' | 'update_partner' | 'delete_partner' | 'upload_act' | 'delete_act' | 'create_recurring_invoice' | 'update_recurring_invoice' | 'delete_recurring_invoice' | 'other';
+
+// Банковские операции со счета ИП (Sber API). Это сырой журнал, а не учет: он ничего не меняет в счетах.
+// Повторная загрузка безопасна: (source, operation_id) уникален, измененная операция обновляется.
+// matchStatus: unmatched - не сопоставлено, suggested - предложен счет, confirmed - админ подтвердил, ignored - не относится к счетам.
+export const bankOperations = pgTable("bank_operations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  source: text("source").notNull().default('sber'),
+  operationId: text("operation_id").notNull(),
+  externalUuid: text("external_uuid"),
+  account: text("account").notNull(),
+  direction: text("direction").notNull(),
+  amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
+  currency: text("currency").notNull().default('RUB'),
+  operationDate: date("operation_date").notNull(),
+  operationAt: timestamp("operation_at"),
+  documentNumber: text("document_number"),
+  documentDate: date("document_date"),
+  counterpartyName: text("counterparty_name"),
+  counterpartyInn: text("counterparty_inn"),
+  counterpartyAccount: text("counterparty_account"),
+  purpose: text("purpose"),
+  payloadHash: text("payload_hash").notNull(),
+  matchedInvoiceId: uuid("matched_invoice_id").references(() => invoices.id, { onDelete: 'set null' }),
+  matchStatus: text("match_status").notNull().default('unmatched'),
+  matchNote: text("match_note"),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("uq_bank_operations_source_op").on(table.source, table.operationId),
+  index("idx_bank_operations_date").on(table.operationDate),
+  index("idx_bank_operations_invoice").on(table.matchedInvoiceId),
+  check("bank_operations_direction_check", sql`${table.direction} IN ('in', 'out')`),
+  check("bank_operations_match_check", sql`${table.matchStatus} IN ('unmatched', 'suggested', 'confirmed', 'ignored')`),
+  check("bank_operations_amount_positive", sql`${table.amount} > 0`),
+]);
+
+export type BankOperation = typeof bankOperations.$inferSelect;

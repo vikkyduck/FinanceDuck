@@ -68,7 +68,11 @@ export const AccountantDashboard = () => {
         credentials: 'include',
         body: JSON.stringify({ closingDocumentUrl: url }),
       });
-      if (!res.ok) throw new Error('Failed to update closing document');
+      if (!res.ok) {
+        // 400 — это понятная причина от сервера (например, ссылка без http), её и показываем.
+        const reason = res.status === 400 ? (await res.json().catch(() => null))?.error : null;
+        throw new Error(typeof reason === 'string' ? reason : 'Не удалось обновить документ');
+      }
       return res.json();
     },
     onSuccess: () => {
@@ -78,8 +82,8 @@ export const AccountantDashboard = () => {
       setDocUrl("");
       toast({ title: "Закрывающий документ обновлён" });
     },
-    onError: () => {
-      toast({ variant: "destructive", title: "Ошибка", description: "Не удалось обновить документ" });
+    onError: (error: Error) => {
+      toast({ variant: "destructive", title: "Ошибка", description: error.message });
     },
   });
 

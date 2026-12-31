@@ -26,4 +26,23 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
+  {
+    // SQL только с параметрами: текст из формы не может стать частью команды.
+    // Исключение оформляется строкой eslint-disable с объяснением, откуда берётся значение.
+    files: ["server/**/*.ts", "shared/**/*.ts"],
+    ignores: ["**/*.test.ts", "server/test/**"],
+    rules: {
+      "no-restricted-properties": ["error", {
+        object: "sql", property: "raw",
+        message: "sql.raw вставляет текст в запрос как есть. Значения передавайте через sql`...${value}...`.",
+      }],
+      "no-restricted-syntax": ["error", ...[
+        "TemplateLiteral[expressions.length>0]",
+        "BinaryExpression[operator='+']",
+      ].map((argument) => ({
+        selector: `CallExpression[callee.property.name=/^(query|execute)$/] > ${argument}`,
+        message: "Запрос собран подстановкой в строку. Используйте sql`...${value}...` или параметры $1, $2.",
+      }))],
+    },
+  },
 );

@@ -9,6 +9,7 @@ import { AuthenticatedRequest, requireRole } from "../middleware";
 import { findAuthorizedInvoice } from "../invoiceAccess";
 import { normalizeExecutorName } from "../repositories/documentPackagesRepo";
 import { CommandError } from "../lib/commandError";
+import { accessTokenInput, bonusPayoutInput, filled, httpLink, line, multiline, parseInput, requestOrigin } from "../lib/textInput";
 
 export function createActsRouter(storage: ActsStore, authMiddleware: AuthMiddleware) {
 const actsRouter = Router();
@@ -25,9 +26,10 @@ actsRouter.get("/api/admin/unpaid-bonus", authMiddleware, requireRole("admin"), 
 
 actsRouter.post("/api/admin/bonus-payout", authMiddleware, requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { amount, notes, invoiceIds } = req.body;
-    if (!amount || amount <= 0) return res.status(400).json({ error: "Invalid amount" });
-    const payment = await storage.createAssistantBonusPayment({ amount: amount.toString(), paymentDate: new Date().toISOString().split("T")[0], notes: notes || null, paidBy: req.user!.token.id });
+    const input = parseInput(bonusPayoutInput, req.body);
+    if (input.ok === false) return res.status(400).json({ error: "Invalid amount" });
+    const { amount, notes, invoiceIds } = input.data;
+    const payment = await storage.createAssistantBonusPayment({ amount: String(amount).replace(",", "."), paymentDate: new Date().toISOString().split("T")[0], notes: notes || null, paidBy: req.user!.token.id });
     if (invoiceIds && invoiceIds.length > 0) await storage.markBonusesAsPaid(invoiceIds);
     res.status(201).json(payment);
   } catch (error) { console.error("Create bonus payout error:", error); res.status(500).json({ error: "Failed to create bonus payout" }); }
@@ -70,7 +72,9 @@ actsRouter.post("/api/access-tokens", authMiddleware, requireRole("admin"), asyn
     if (role === "client" && !clientId) {
       return res.status(400).json({ error: "Для роли client обязателен clientId" });
     }
-    res.status(201).json(await storage.createAccessToken(code, role, partnerId, clientId));
+    const input = parseInput(accessTokenInput, { code, partnerId, clientId });
+    if (input.ok === false) return res.status(400).json({ error: input.error });
+    res.status(201).json(await storage.createAccessToken(code, role, input.data.partnerId ?? undefined, input.data.clientId ?? undefined));
   } catch (error) { console.error("Create token error:", error); res.status(500).json({ error: "Failed to create token" }); }
 });
 
@@ -103,7 +107,7 @@ actsRouter.get("/api/invoices/:id/acts", authMiddleware, async (req: Authenticat
 actsRouter.post("/api/invoices/:id/acts", authMiddleware, requireRole("admin", "assistant", "accountant"), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = String(req.params.id);
-    const parsed = z.object({ actType: z.enum(['company', 'executor']), fileName: z.string().min(1).max(255), fileData: z.string().optional(), mimeType: z.string().max(120).optional(), isLink: z.boolean().default(false), url: z.string().url().refine(url => /^https?:\/\//i.test(url)).optional(), executorName: z.string().max(200).optional() }).strict().safeParse(req.body);
+    const parsed = z.object({ actType: z.enum(['company', 'executor']), fileName: filled(line(255)), fileData: z.string().optional(), mimeType: line(120).optional(), isLink: z.boolean().default(false), url: httpLink().optional(), executorName: line(200).optional() }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid act fields' });
     const { actType, fileName, fileData, mimeType, isLink, url } = parsed.data;
     const invoice = await findAuthorizedInvoice(storage, req.user!, id);
@@ -121,7 +125,7 @@ actsRouter.post("/api/invoices/:id/acts", authMiddleware, requireRole("admin", "
     const displayName = invoiceNumber || client?.name || partner?.name || invoice.description || id;
     const actTypeLabel = actType === "company" ? "компании" : "исполнителя";
     try {
-      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "upload_act", entityType: "act", entityId: act.id, description: `Загружен акт ${actTypeLabel}: ${displayName}`, details: JSON.stringify({ invoiceId: id, invoiceNumber, clientName: client?.name, partnerName: partner?.name, actType, fileName, isLink: isLink || false }), ipAddress: req.ip || req.headers["x-forwarded-for"] as string || null, userAgent: req.headers["user-agent"] || null });
+      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "upload_act", entityType: "act", entityId: act.id, description: `Загружен акт ${actTypeLabel}: ${displayName}`, details: JSON.stringify({ invoiceId: id, invoiceNumber, clientName: client?.name, partnerName: partner?.name, actType, fileName, isLink: isLink || false }), ...requestOrigin(req) });
     } catch (logError) { console.error("[Upload Act] Failed to log action:", logError); }
     const { fileData: _, objectKey: _key, ...actWithoutData } = act;
     res.status(201).json(actWithoutData);
@@ -151,7 +155,7 @@ actsRouter.get("/api/document-packages", authMiddleware, requireRole("admin", "a
 actsRouter.post("/api/document-packages/:id/review", authMiddleware, requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = z.string().uuid().safeParse(req.params.id);
-    const body = z.object({ action: z.enum(["accept", "return", "reopen"]), comment: z.string().trim().max(2000).nullish() }).strict().safeParse(req.body);
+    const body = z.object({ action: z.enum(["accept", "return", "reopen"]), comment: multiline(2000).nullish() }).strict().safeParse(req.body);
     if (!id.success) return res.status(404).json({ error: "Package not found" });
     if (!body.success) return res.status(400).json({ error: "Invalid review" });
     const updated = await storage.reviewPackage(id.data, body.data.action, body.data.comment || null, req.user!.token.id);
@@ -207,7 +211,7 @@ actsRouter.delete("/api/acts/:id", authMiddleware, requireRole("admin", "assista
     // Принятый пакет меняет только владелец, поэтому запись в журнал после удаления, как при загрузке.
     await storage.deleteSignedAct(id, req.user!.role === "admin");
     try {
-      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "delete_act", entityType: "act", entityId: id, description: `Удалён акт ${actTypeLabel}: ${displayName}`, details: JSON.stringify({ invoiceId: act.invoiceId, invoiceNumber, clientName: client?.name, partnerName: partner?.name, actType: act.actType, fileName: act.fileName }), ipAddress: req.ip || req.headers["x-forwarded-for"] as string || null, userAgent: req.headers["user-agent"] || null });
+      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "delete_act", entityType: "act", entityId: id, description: `Удалён акт ${actTypeLabel}: ${displayName}`, details: JSON.stringify({ invoiceId: act.invoiceId, invoiceNumber, clientName: client?.name, partnerName: partner?.name, actType: act.actType, fileName: act.fileName }), ...requestOrigin(req) });
     } catch (logError) { console.error("[Delete Act] Failed to log action:", logError); }
     res.json({ success: true });
   } catch (error) {

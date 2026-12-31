@@ -7,6 +7,7 @@ import { Router, Response } from "express";
 import type { PartnersStore } from "../routeStores";
 import { AuthenticatedRequest, requireRole } from "../middleware";
 import { pick, PARTNER_WRITABLE_FIELDS, LEVERAGE_ROLES } from "../lib/sanitize";
+import { partnerInput, parseInput, requestOrigin } from "../lib/textInput";
 import {
   projectClientForRole,
   projectClientsForRole,
@@ -22,7 +23,8 @@ const partnersRouter = Router();
  * Санитизация тела партнёра: whitelist полей (анти-mass-assignment, раньше
  * req.body шёл сырым) + правила для leverageRole: значение только из
  * LEVERAGE_ROLES, менять её может ТОЛЬКО админ (роль влияет на владельческую
- * метрику — ассистенту/бухгалтеру её трогать незачем).
+ * метрику — ассистенту/бухгалтеру её трогать незачем). Текстовые поля проходят
+ * проверку длины и очистку (lib/textInput.ts).
  */
 function sanitizePartnerBody(req: AuthenticatedRequest): { ok: true; data: Partial<import("../../shared/schema").InsertPartner> } | { ok: false; error: string } {
   const data = pick(req.body, PARTNER_WRITABLE_FIELDS);
@@ -40,7 +42,9 @@ function sanitizePartnerBody(req: AuthenticatedRequest): { ok: true; data: Parti
       return { ok: false, error: "directToOwner must be a boolean" };
     }
   }
-  return { ok: true, data };
+  const text = parseInput(partnerInput.partial(), data);
+  if (text.ok === false) return { ok: false, error: text.error };
+  return { ok: true, data: { ...data, ...text.data } };
 }
 
 partnersRouter.get("/api/partners", authMiddleware, requireRole("admin", "assistant", "accountant"), async (req: AuthenticatedRequest, res: Response) => {
@@ -82,7 +86,7 @@ partnersRouter.post("/api/partners", authMiddleware, requireRole("admin", "assis
     if (typeof body.data.name !== "string" || !body.data.name.trim()) return res.status(400).json({ error: "name is required" });
     const partner = await storage.createPartner({ ...body.data, name: body.data.name.trim() });
     if (role === "assistant" || role === "admin" || role === "accountant") {
-      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "create_partner", entityType: "partner", entityId: partner.id, description: `Создан партнёр: ${partner.name}`, details: JSON.stringify(req.body), ipAddress: req.ip || req.headers["x-forwarded-for"] as string || null, userAgent: req.headers["user-agent"] || null });
+      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "create_partner", entityType: "partner", entityId: partner.id, description: `Создан партнёр: ${partner.name}`, details: JSON.stringify(body.data), ...requestOrigin(req) });
     }
     res.status(201).json(projectPartnerForRole(partner, role));
   } catch (error) {
@@ -100,7 +104,7 @@ partnersRouter.patch("/api/partners/:id", authMiddleware, requireRole("admin", "
     const partner = await storage.updatePartner(id, body.data);
     if (!partner) return res.status(404).json({ error: "Partner not found" });
     if (role === "assistant" || role === "admin" || role === "accountant") {
-      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "update_partner", entityType: "partner", entityId: id, description: `Обновлён партнёр: ${partner.name}`, details: JSON.stringify(req.body), ipAddress: req.ip || req.headers["x-forwarded-for"] as string || null, userAgent: req.headers["user-agent"] || null });
+      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "update_partner", entityType: "partner", entityId: id, description: `Обновлён партнёр: ${partner.name}`, details: JSON.stringify(body.data), ...requestOrigin(req) });
     }
     res.json(projectPartnerForRole(partner, role));
   } catch (error) {

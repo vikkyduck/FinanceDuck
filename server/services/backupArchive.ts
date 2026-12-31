@@ -68,6 +68,7 @@ export async function writeArchive(database: typeof db, objects: ObjectStore, ta
           let count = 0;
           for (;;) {
             // Legacy inline documents may be large: only one document row at a time.
+            // eslint-disable-next-line no-restricted-properties -- размер пачки задан здесь же, в коде, а не пришёл из запроса
             const result = await tx.execute(sql.raw(`FETCH FORWARD ${table === 'signedActs' ? 1 : 250} FROM backup_cursor`));
             if (!result.rows.length) break;
             for (const row of result.rows) {

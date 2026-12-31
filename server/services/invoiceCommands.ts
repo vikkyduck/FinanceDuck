@@ -1,4 +1,4 @@
-import { invoiceTerms, calculationInput, expenseInput, parseCommand, validatePeriodicTerms, type CreateInvoiceInput, type ChangeInvoiceTerms, type CalculationInput, type RecordExpense, type ExpenseFields } from './invoiceCommandInput';
+import { invoiceTerms, calculationInput, expenseInput, parseCommand, validatePeriodicTerms, withCleanText, INVOICE_TEXT_FIELDS, type CreateInvoiceInput, type ChangeInvoiceTerms, type CalculationInput, type RecordExpense, type ExpenseFields } from './invoiceCommandInput';
 import { invoiceNotice } from './invoiceNotice';
 import { CommandError } from "../lib/commandError";
 export { CommandError } from "../lib/commandError";
@@ -73,7 +73,7 @@ export class InvoiceCommands {
     const terms = parseCommand(invoiceTerms, input);
     const projection = parseCommand(calculationInput, calculations);
     validatePeriodicTerms(terms);
-    return this.run(actor, [], 'create_invoice', { input, calculations }, async tx => {
+    return this.run(actor, [], 'create_invoice', { input: withCleanText(input, terms, INVOICE_TEXT_FIELDS), calculations }, async tx => {
       const invoice = await repo.createInvoice(tx, { ...constrainInvoiceWrite(actor.role, terms, 'create'), createdBy: actor.tokenId }, projection);
       const full = (await repo.getInvoice(tx, invoice.id))!;
       return { result: invoice, entityId: invoice.id, description: `Создан счёт: ${invoice.invoiceNumber}`, notification: invoiceNotice(full, 'Новый счёт') };
@@ -83,7 +83,7 @@ export class InvoiceCommands {
   update(actor: CommandActor, id: string, input: ChangeInvoiceTerms, calculations: CalculationInput = {}) {
     const terms = parseCommand(invoiceTerms.partial(), input);
     const projection = parseCommand(calculationInput, calculations);
-    return this.run(actor, [id], 'update_invoice', { input, calculations }, async tx => {
+    return this.run(actor, [id], 'update_invoice', { input: withCleanText(input, terms, INVOICE_TEXT_FIELDS), calculations }, async tx => {
       const before = (await repo.getInvoice(tx, id))!;
       validatePeriodicTerms({ ...before, ...terms });
       const invoice = (await repo.updateInvoice(tx, id, constrainInvoiceWrite(actor.role, terms, 'update'), projection))!;
@@ -128,7 +128,7 @@ export class InvoiceCommands {
     const parsed = parseCommand(expenseInput, input);
     // Без paidAt расход оплачен в свою дату, как до учета оплат исполнителям.
     const fields = { ...parsed, paidAt: parsed.paidAt === undefined ? parsed.date ?? new Date().toISOString().slice(0, 10) : parsed.paidAt };
-    return this.run(actor, [input.invoiceId], 'create_expense', input, async tx => {
+    return this.run(actor, [input.invoiceId], 'create_expense', withCleanText(input, parsed, ['description']), async tx => {
       const expense = await repo.createInvoiceExpense(tx, { ...fields, invoiceId: input.invoiceId, createdBy: actor.tokenId });
       const invoice = (await repo.getInvoice(tx, input.invoiceId))!;
       const periodic = invoice.serviceType === 'periodic';
@@ -142,7 +142,7 @@ export class InvoiceCommands {
     const fields = parseCommand(expenseInput.partial(), input);
     const expense = await repo.getInvoiceExpense(this.database, id);
     if (!expense) throw new CommandError('Expense not found', 404);
-    return this.run(actor, [expense.invoiceId], 'update_expense', { id, input }, async tx => ({
+    return this.run(actor, [expense.invoiceId], 'update_expense', { id, input: withCleanText(input, fields, ['description']) }, async tx => ({
       result: await repo.updateInvoiceExpense(tx, id, fields), entityId: expense.invoiceId, description: `Обновлён расход: ${expense.description}`,
     }));
   }

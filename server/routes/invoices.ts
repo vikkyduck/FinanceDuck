@@ -14,6 +14,7 @@ import { stripSensitiveFieldsForRole, stripSensitiveFieldsFromList, isClientFina
 import { pick, pickExpense, INVOICE_WRITABLE_FIELDS } from "../lib/sanitize";
 import { validateBody, invoiceMoneySchema, expenseCreateSchema, expenseUpdateSchema } from "../lib/validate";
 import { constrainInvoiceWrite, findAuthorizedInvoice } from "../invoiceAccess";
+import { httpLink, transferNotes, LINK_ERROR } from "../lib/textInput";
 
 export function createInvoicesRouter(storage: InvoicesStore, authMiddleware: AuthMiddleware, db: typeof Database, invoiceCommands: InvoiceCommands) {
 const invoicesRouter = Router();
@@ -248,10 +249,12 @@ invoicesRouter.delete("/api/expenses/:id", authMiddleware, requireRole("admin", 
 invoicesRouter.post("/api/invoices/transfer", authMiddleware, requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { fromInvoiceId, toInvoiceId, amount, notes } = req.body || {};
-    if (!fromInvoiceId || !toInvoiceId) return res.status(400).json({ error: "fromInvoiceId и toInvoiceId обязательны" });
+    if (!fromInvoiceId || !toInvoiceId || typeof fromInvoiceId !== "string" || typeof toInvoiceId !== "string") return res.status(400).json({ error: "fromInvoiceId и toInvoiceId обязательны" });
     const amt = Number(amount);
+    const comment = transferNotes.safeParse(notes);
+    if (!comment.success) return res.status(400).json({ error: "Некорректный комментарий к переносу" });
     const result = await invoiceCommands.transfer(commandActor(req), {
-      fromInvoiceId, toInvoiceId, amount: amt, notes: notes ?? null,
+      fromInvoiceId, toInvoiceId, amount: amt, notes: comment.data || null,
       createdBy: req.user!.token.id,
     });
 
@@ -290,7 +293,10 @@ invoicesRouter.delete("/api/transfers/:id", authMiddleware, requireRole("admin")
 invoicesRouter.patch("/api/invoices/:id/closing-document", authMiddleware, requireRole("admin", "accountant"), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { closingDocumentUrl } = req.body;
+    // Ссылка открывается по клику, поэтому только http(s). Пустая строка = убрать документ.
+    const link = httpLink().nullish().safeParse(req.body?.closingDocumentUrl === "" ? null : req.body?.closingDocumentUrl);
+    if (!link.success) return res.status(400).json({ error: LINK_ERROR });
+    const closingDocumentUrl = link.data;
     const invoice = await findAuthorizedInvoice(storage, req.user!, id);
     if (!invoice) return res.status(404).json({ error: "Invoice not found" });
     const updated = await invoiceCommands.update(commandActor(req), id, { closingDocumentUrl });

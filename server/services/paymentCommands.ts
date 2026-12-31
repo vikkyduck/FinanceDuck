@@ -9,6 +9,7 @@ import { positiveMoney } from '../lib/validate';
 import { isoDate } from '../lib/recurringInput';
 import { CommandError } from '../lib/commandError';
 import { parseCommand } from './invoiceCommandInput';
+import { multiline } from '../lib/textInput';
 import type { CommandActor } from './invoiceCommands';
 
 const uuid = z.string().uuid();
@@ -16,7 +17,7 @@ const fields = z.object({
   amount: positiveMoney.transform(value => moneyString(String(value).replace(',', '.')))
     .refine(value => Number(value) > 0, 'Платёж должен быть не меньше 0,01'),
   paymentDate: isoDate,
-  notes: z.string().trim().max(10000).nullish(),
+  notes: multiline(10000).nullish(),
 });
 const recordInput = fields.extend({ partnerId: uuid, invoiceId: uuid.nullish() });
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];

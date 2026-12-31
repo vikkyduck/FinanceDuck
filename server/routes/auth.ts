@@ -7,6 +7,7 @@ import {
   requireRole,
 } from "../middleware";
 import type { LoginAttemptLimiter } from '../rateLimiter';
+import { loginAttemptKey, requestOrigin } from '../lib/textInput';
 
 export function createAuthRouter(storage: AuthStore, authMiddleware: AuthMiddleware, limiter: LoginAttemptLimiter) {
 const { reserveLoginAttempt, reserveIpAttempt, clearLoginAttempts, clearAllLoginAttempts, getLockedCodes } = limiter;
@@ -34,7 +35,7 @@ authRouter.post("/api/admin/unlock-user", authMiddleware, requireRole("admin"), 
   try {
     const { code } = req.body;
     if (typeof code !== "string" || !code || code.length > 128) return res.status(400).json({ error: "Code is required" });
-    const cleared = await clearLoginAttempts(code);
+    const cleared = await clearLoginAttempts(loginAttemptKey(code));
     res.json({
       success: true,
       message: cleared ? `Unlocked code: ${code.toUpperCase()}` : `Code ${code.toUpperCase()} was not locked`,
@@ -87,7 +88,9 @@ authRouter.post("/api/auth/login", async (req: Request, res: Response) => {
       });
     }
 
-    const attemptStatus = await reserveLoginAttempt(code);
+    // В таблицу попыток идёт очищенный текст, а не то, что прислали в поле кода.
+    const attemptKey = loginAttemptKey(code);
+    const attemptStatus = await reserveLoginAttempt(attemptKey);
     if (!attemptStatus.allowed) {
       return res.status(429).json({
         success: false,
@@ -97,7 +100,8 @@ authRouter.post("/api/auth/login", async (req: Request, res: Response) => {
         attempts_remaining: 0,
       });
     }
-    const token = await storage.verifyAccessCode(code);
+    // Кода с нулевым байтом в базе быть не может, а Postgres на таком запросе отвечает ошибкой.
+    const token = code.includes("\u0000") ? null : await storage.verifyAccessCode(code);
     if (!token) {
       const result = attemptStatus;
       return res.status(401).json({
@@ -110,8 +114,8 @@ authRouter.post("/api/auth/login", async (req: Request, res: Response) => {
     }
     // На успехе чистим счётчик кода; IP-счётчик не трогаем (анти-спрей окно
     // само истечёт, легитимный юзер редко копит десятки фейлов).
-    await clearLoginAttempts(code);
-    const session = await storage.createSession(token.id, req.ip, req.headers["user-agent"]);
+    await clearLoginAttempts(attemptKey);
+    const session = await storage.createSession(token.id, req.ip, requestOrigin(req).userAgent ?? undefined);
     res.cookie(SESSION_COOKIE, session.sessionId, sessionCookieOptions(req));
     res.json({ success: true, csrfToken: session.csrfToken, user: { role: token.role, partnerId: token.partnerId, clientId: token.clientId } });
   } catch (error) {

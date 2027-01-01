@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 
 import { formatCurrency } from "@/lib/invoiceCalculations";
+import { percentSuffix } from "@/lib/invoiceHelpers";
 import { Loader2 } from "lucide-react";
 
 import { lazy, Suspense } from "react";
@@ -159,8 +160,8 @@ export function InvoiceCalculationsSection({ model }: { model: Props }) {
               <div className="pl-4 space-y-2 border-l-2 border-primary/20">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">
-                    Маржа агентства (
-                    {invoice.scheme === "agency_40" ? "40%" : "30%"}):
+                    Маржа агентства
+                    {percentSuffix(calc?.agency_margin, calc?.client_bill)}:
                   </span>
                   <span>{formatCurrency(calc?.agency_margin || 0)}</span>
                 </div>
@@ -187,8 +188,8 @@ export function InvoiceCalculationsSection({ model }: { model: Props }) {
               <div className="pl-4 space-y-2 border-l-2 border-muted">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">
-                    Бюджет клиента (
-                    {invoice.scheme === "agency_40" ? "60%" : "70%"}):
+                    Бюджет клиента
+                    {percentSuffix(calc?.client_base_after_margin, calc?.client_bill)}:
                   </span>
                   <span>
                     {formatCurrency(calc?.client_base_after_margin || 0)}

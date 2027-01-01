@@ -24,6 +24,7 @@ import { ClientStats } from "./client/ClientStats";
 import { OverduePaymentsAlert } from "./shared/OverduePaymentsAlert";
 import { useAuth } from "@/hooks/useAuth";
 import { showSuccess } from "@/lib/errorHandler";
+import { fileNameFromContentDisposition } from "@/lib/download";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -241,13 +242,10 @@ export const ClientDashboard = () => {
         const err = await response.json().catch(() => ({ error: "Ошибка сервера" }));
         throw new Error(err.error || `HTTP ${response.status}`);
       }
-      // Парсим имя файла из Content-Disposition (RFC 5987 + ASCII fallback).
-      const cd = response.headers.get("Content-Disposition") || "";
-      let filename = `бюджетный_отчёт_${new Date().toISOString().split("T")[0]}.${fallbackExt}`;
-      const utfMatch = cd.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
-      const asciiMatch = cd.match(/filename\s*=\s*"?([^";]+)"?/i);
-      if (utfMatch) try { filename = decodeURIComponent(utfMatch[1]); } catch { /* Malformed optional UI preference: keep its default. */ }
-      else if (asciiMatch) filename = asciiMatch[1];
+      const filename = fileNameFromContentDisposition(
+        response.headers.get("Content-Disposition"),
+        `бюджетный_отчёт_${new Date().toISOString().split("T")[0]}.${fallbackExt}`,
+      );
       const buffer = await response.arrayBuffer();
       const blob = new Blob([buffer], { type: mime });
       const blobUrl = window.URL.createObjectURL(blob);

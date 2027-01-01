@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
+import { fileNameFromContentDisposition } from "@/lib/download";
 
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -35,11 +36,10 @@ export function useDownloadReport() {
         throw new Error(err.error || `HTTP ${response.status}`);
       }
 
-      const contentDisposition = response.headers.get("Content-Disposition") || "";
-      const filenameMatch = contentDisposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-      const resolvedFilename = filenameMatch
-        ? decodeURIComponent(filenameMatch[1].trim())
-        : (filename || `отчёт_${new Date().toISOString().split("T")[0]}.xlsx`);
+      const resolvedFilename = fileNameFromContentDisposition(
+        response.headers.get("Content-Disposition"),
+        filename || `отчёт_${new Date().toISOString().split("T")[0]}.xlsx`,
+      );
 
       const buffer = await response.arrayBuffer();
       const blob = new Blob([buffer], { type: XLSX_MIME });

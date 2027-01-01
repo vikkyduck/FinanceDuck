@@ -83,7 +83,8 @@ dashboardRouter.get("/api/alert-counts", authMiddleware, async (req: Authenticat
 
 dashboardRouter.get("/api/search", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const query = (req.query.q as string) || "";
+    // Строка поиска: только текст и не длиннее, чем фильтр в списке счетов.
+    const query = typeof req.query.q === "string" ? req.query.q.slice(0, 200) : "";
     if (!query.trim()) return res.json([]);
     res.json(await storage.globalSearch(query, req.user?.role || "client", {
       clientId: req.user?.clientId,

@@ -10,6 +10,7 @@ import {
   projectPartnersForRole,
 } from "../permissions";
 import { pick, CLIENT_WRITABLE_FIELDS } from "../lib/sanitize";
+import { clientInput, partnerLinksInput, parseInput, requestOrigin } from "../lib/textInput";
 import {
   canListClientRelationships,
   canReadClient,
@@ -21,15 +22,19 @@ import {
 export function createClientsRouter(storage: ClientsStore, authMiddleware: AuthMiddleware) {
 const clientsRouter = Router();
 
-function auditSafeClientBody(body: unknown): string {
-  const safe = body && typeof body === "object"
-    ? { ...(body as Record<string, unknown>) }
-    : {};
+// В журнал идут уже проверенные и очищенные поля, а не тело запроса как пришло.
+function auditSafeClientBody(fields: Record<string, unknown>): string {
+  const safe = { ...fields };
   if (Object.prototype.hasOwnProperty.call(safe, "tgBotToken")) {
     safe.tgBotToken = safe.tgBotToken ? "[REDACTED]" : safe.tgBotToken;
   }
   return JSON.stringify(safe);
 }
+
+const bodyOf = (req: AuthenticatedRequest): Record<string, unknown> =>
+  req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+// Пустые элементы списка партнёров отбрасываем, как и раньше; остальные обязаны быть id.
+const partnerIdsOf = (value: unknown) => Array.isArray(value) ? value.filter(Boolean) : undefined;
 
 clientsRouter.get("/api/clients", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -71,14 +76,17 @@ clientsRouter.get("/api/clients/:id", authMiddleware, async (req: AuthenticatedR
 clientsRouter.post("/api/clients", authMiddleware, requireRole("admin", "assistant", "accountant"), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const role = req.user?.role || "client";
-    const client = await storage.createClient(pick(req.body, CLIENT_WRITABLE_FIELDS));
+    const body = bodyOf(req);
+    const fields = parseInput(clientInput, pick(body, CLIENT_WRITABLE_FIELDS));
+    if (fields.ok === false) return res.status(400).json({ error: fields.error });
+    const links = parseInput(partnerLinksInput, { partnerIds: partnerIdsOf(body.partnerIds), partnerId: body.partnerId || undefined });
+    if (links.ok === false) return res.status(400).json({ error: links.error });
+    const client = await storage.createClient(fields.data);
     // Единый путь назначения партнёров: partnerIds (или легаси одиночный partnerId).
-    const partnerIds: string[] = Array.isArray(req.body.partnerIds)
-      ? req.body.partnerIds.filter(Boolean)
-      : (req.body.partnerId ? [req.body.partnerId] : []);
+    const partnerIds = links.data.partnerIds ?? (links.data.partnerId ? [links.data.partnerId] : []);
     if (partnerIds.length) await storage.setClientPartners(client.id, partnerIds);
     if (role === "assistant" || role === "admin" || role === "accountant") {
-      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "create_client", entityType: "client", entityId: client.id, description: `Создан клиент: ${client.name}`, details: auditSafeClientBody(req.body), ipAddress: req.ip || req.headers["x-forwarded-for"] as string || null, userAgent: req.headers["user-agent"] || null });
+      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "create_client", entityType: "client", entityId: client.id, description: `Создан клиент: ${client.name}`, details: auditSafeClientBody({ ...fields.data, partnerIds }), ...requestOrigin(req) });
     }
     res.status(201).json(projectClientForRole(client, role));
   } catch (error) {
@@ -91,14 +99,18 @@ clientsRouter.patch("/api/clients/:id", authMiddleware, requireRole("admin", "as
   try {
     const id = String(req.params.id);
     const role = req.user?.role || "client";
-    const client = await storage.updateClient(id, pick(req.body, CLIENT_WRITABLE_FIELDS));
+    const body = bodyOf(req);
+    const fields = parseInput(clientInput.partial(), pick(body, CLIENT_WRITABLE_FIELDS));
+    if (fields.ok === false) return res.status(400).json({ error: fields.error });
+    const links = parseInput(partnerLinksInput, { partnerIds: partnerIdsOf(body.partnerIds) });
+    if (links.ok === false) return res.status(400).json({ error: links.error });
+    const client = await storage.updateClient(id, fields.data);
     if (!client) return res.status(404).json({ error: "Client not found" });
     // Синхронизируем партнёров ТОЛЬКО если явно пришёл partnerIds (иначе связи не трогаем).
-    if (Array.isArray(req.body.partnerIds)) {
-      await storage.setClientPartners(id, req.body.partnerIds.filter(Boolean));
-    }
+    const partnerIds = links.data.partnerIds;
+    if (partnerIds) await storage.setClientPartners(id, partnerIds);
     if (role === "assistant" || role === "admin" || role === "accountant") {
-      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "update_client", entityType: "client", entityId: id, description: `Обновлён клиент: ${client.name}`, details: auditSafeClientBody(req.body), ipAddress: req.ip || req.headers["x-forwarded-for"] as string || null, userAgent: req.headers["user-agent"] || null });
+      await storage.logAssistantAction({ accessTokenId: req.user!.token.id, actionType: "update_client", entityType: "client", entityId: id, description: `Обновлён клиент: ${client.name}`, details: auditSafeClientBody({ ...fields.data, ...(partnerIds ? { partnerIds } : {}) }), ...requestOrigin(req) });
     }
     res.json(projectClientForRole(client, role));
   } catch (error) {
@@ -201,9 +213,11 @@ clientsRouter.get("/api/clients/:id/partners", authMiddleware, async (req: Authe
 clientsRouter.put("/api/clients/:id/partners", authMiddleware, requireRole("admin"), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { partnerIds } = req.body;
-    if (!Array.isArray(partnerIds)) return res.status(400).json({ error: "partnerIds must be an array" });
-    await storage.setClientPartners(id, partnerIds);
+    const partnerIds = partnerIdsOf(bodyOf(req).partnerIds);
+    if (!partnerIds) return res.status(400).json({ error: "partnerIds must be an array" });
+    const links = parseInput(partnerLinksInput, { partnerIds });
+    if (links.ok === false) return res.status(400).json({ error: links.error });
+    await storage.setClientPartners(id, links.data.partnerIds ?? []);
     const updatedPartners = await storage.getClientPartners(id);
     res.json(projectPartnersForRole(updatedPartners, "admin"));
   } catch (error) {

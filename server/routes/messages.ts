@@ -8,6 +8,12 @@ import { resolveTelegramTarget, sendTelegramMessage, escapeHtml, publicUrl } fro
 import type { MessagesStore } from "../routeStores";
 import { findAuthorizedInvoice, resolveMessageInvoiceScope } from "../invoiceAccess";
 import { AGENCY_SCHEMES } from '../../shared/financialEngine';
+import { cleanText } from '../../shared/safeText';
+
+const MESSAGE_MAX = 4000;
+// Списание в запросе — либо id строкой, либо ничего.
+const validExpenseId = (value: unknown): value is string | null | undefined =>
+  value == null || (typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value));
 
 // «Сторона» треда: клиент — одна, admin+assistant — другая. Мы храним
 // read_at симметрично, и помечаем «прочитано» с противоположной стороны.
@@ -125,8 +131,9 @@ messagesRouter.post("/api/messages/mark-read", authMiddleware, requireRole("clie
     const side = sideOfRole(role);
     if (!side) return res.status(403).json({ error: "Forbidden" });
     const invoiceId = req.body?.invoiceId;
-    const expenseId: string | null = req.body?.expenseId ?? null;
     if (!invoiceId || typeof invoiceId !== "string") return res.status(400).json({ error: "invoiceId обязателен" });
+    if (!validExpenseId(req.body?.expenseId)) return res.status(400).json({ error: "Некорректное списание" });
+    const expenseId: string | null = req.body.expenseId || null;
 
     if (!await findAuthorizedInvoice(storage, req.user!, invoiceId)) {
       return res.status(404).json({ error: "Invoice not found" });
@@ -221,9 +228,12 @@ messagesRouter.post("/api/messages", authMiddleware, requireRole("client", "admi
     const role = req.user!.role;
     const { invoiceId, expenseId, body } = req.body || {};
     if (!invoiceId || typeof invoiceId !== "string") return res.status(400).json({ error: "invoiceId обязателен" });
-    const text = typeof body === "string" ? body.trim() : "";
+    const typed = typeof body === "string" ? body.trim() : "";
+    if (typed.length > MESSAGE_MAX) return res.status(400).json({ error: "Сообщение слишком длинное" });
+    // В базу и в Telegram уходит очищенный текст: без разметки и управляющих символов.
+    const text = cleanText(typed, { multiline: true });
     if (!text) return res.status(400).json({ error: "Сообщение не может быть пустым" });
-    if (text.length > 4000) return res.status(400).json({ error: "Сообщение слишком длинное" });
+    if (!validExpenseId(expenseId)) return res.status(400).json({ error: "Списание не относится к этому счёту" });
 
     const inv = await findAuthorizedInvoice(storage, req.user!, invoiceId);
     if (!inv) return res.status(404).json({ error: "Invoice not found" });

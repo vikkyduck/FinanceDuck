@@ -45,7 +45,8 @@ export async function globalSearch(db: DB,
   if (isClient && !options.clientId) return results;
 
   const q = trimmed.toLowerCase();
-  const like = `%${q}%`;
+  // Знаки % и _ в запросе — обычные символы, а не шаблон LIKE.
+  const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
   // pg_trgm выставляем порог ~0.25 — нормально ловит опечатки до 1-2 букв
   // в слове и сокращения. Слишком низкий — много шума.
   const TRG_MIN = 0.25;

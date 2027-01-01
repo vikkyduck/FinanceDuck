@@ -9,6 +9,7 @@
  */
 
 import type { InsertInvoice, InsertClient, InsertPartner, InsertInvoiceExpense, InsertPartnerPayment } from '../../shared/schema';
+import { cleanText } from '../../shared/safeText';
 type WritableFields = InsertInvoice & InsertClient & InsertPartner & InsertInvoiceExpense & InsertPartnerPayment;
 
 export function pick<K extends keyof WritableFields>(body: unknown, allowed: readonly K[]): Pick<WritableFields, K> {
@@ -49,6 +50,8 @@ export const EXPENSE_WRITABLE_FIELDS = [
 // Храним то, что человек набрал; экранирует тот, кто выводит (React, escapeHtml
 // для Telegram). Повтор до стабильности снимает и двойное экранирование
 // (правка уже экранированного описания давала «&amp;#x2F;»).
+// Длиннее — не разбираем: такое описание всё равно отклонит проверка длины.
+export const EXPENSE_DESCRIPTION_MAX = 10000;
 const ENTITY_RE = /&(amp|lt|gt|quot|#x27|#39|#x2F|#47);/gi;
 const ENTITY_MAP: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'", "#x2f": "/", "#47": "/",
@@ -65,7 +68,10 @@ export function decodeHtmlEntities(text: string): string {
 
 export function pickExpense(body: unknown) {
   const out = pick(body, EXPENSE_WRITABLE_FIELDS);
-  if (typeof out.description === "string") out.description = decodeHtmlEntities(out.description).trim();
+  // Сначала раскодировать, потом чистить: иначе «&lt;script&gt;» превратилось бы в тег уже после очистки.
+  if (typeof out.description === "string" && out.description.length <= EXPENSE_DESCRIPTION_MAX) {
+    out.description = cleanText(decodeHtmlEntities(out.description), { multiline: true });
+  }
   return out;
 }
 

@@ -312,7 +312,8 @@ describe("Telegram secret redaction", () => {
         ...actorHeaders("admin"),
         "content-type": "application/json",
       },
-      body: JSON.stringify({ name: clientA.name, tgBotToken: "rotated-secret" }),
+      // Shaped like a real bot token: the route accepts nothing else.
+      body: JSON.stringify({ name: clientA.name, tgBotToken: "1234567890:AAF-rotated-secret-0123456789abcdefghi" }),
     });
     const body = await response.json();
     const auditEntry = storageMock.logAssistantAction.mock.calls[0][0];

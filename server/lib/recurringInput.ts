@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { invoiceSchemeEnum, frequencyEnum } from '../../shared/schema';
+import { multiline } from './textInput';
 
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const date = new Date(`${value}T00:00:00Z`);
@@ -16,6 +17,6 @@ export const recurringInput = z.object({
   frequency: z.enum(frequencyEnum.enumValues).default('monthly'),
   dayOfMonth: z.coerce.number().int().min(1).max(31).transform(String).default("1"),
   startDate: isoDate, endDate: isoDate.nullish(), nextInvoiceDate: isoDate.optional(),
-  description: z.string().max(10000).nullish(), notes: z.string().max(10000).nullish(),
+  description: multiline(10000).nullish(), notes: multiline(10000).nullish(),
   isActive: z.boolean().optional(), hideFromAssistant: z.boolean().optional(),
 }).strict();

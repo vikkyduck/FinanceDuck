@@ -95,6 +95,8 @@ it('отчёт клиенту раскладывает бюджет по гиб�
     // «Доступно вам»: 75 000 + 1 800 + 7 000 после комиссии агентства и 50 000 по клиентской схеме.
     const card = (label: string) => html.match(new RegExp(`${label}</div><div class="value">([^<]*)<`))![1].replace(/\D/g, '');
     expect([card('Доступно вам'), card('Потрачено'), card('Осталось')]).toEqual(['133800', '5000', '78800']);
+    // Предпросмотр считает остаток по тем же строкам, что печать, PDF и Excel.
+    expect((await (await post('client-report/preview')).json()).totalRemaining).toBe(78800);
 
     const xlsx = await post('client-report');
     expect(xlsx.status).toBe(200);

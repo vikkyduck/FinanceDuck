@@ -215,15 +215,13 @@ exportRouter.post("/api/admin/export/client-report/preview", authMiddleware, req
     const count = invoices.length;
     const totalBudget = invoices.reduce((sum, inv) => sum + Number(inv.calculations?.clientBill || inv.clientBill || 0), 0);
     const totalExpenses = aggregateInvoices.reduce((sum, inv) => sum + Number(inv.calculations?.executorExpensesTotal || 0), 0);
-    const totalRemaining = aggregateInvoices.reduce((sum, inv) => {
-      if (isAgencyScheme(inv.scheme)) {
-        // Agency: clientRemaining = clientBaseAfterMargin - expenses (stored correctly in DB)
-        return sum + Number(inv.calculations?.clientRemaining ?? (Number(inv.calculations?.clientBill || inv.clientBill || 0) - Number(inv.calculations?.executorExpensesTotal || 0)));
-      }
-      // Closed commission: clientRemaining is now stored by financialEngine
-      // (0 for single-delivery, proportional for ongoing services when plannedExpenses > 0)
-      return sum + Number(inv.calculations?.clientRemaining ?? 0);
-    }, 0);
+    // Остаток агентского счёта — из той же строки, что в печати, PDF и Excel: у старой строки
+    // без сохранённого остатка это бюджет после комиссии минус расходы, а не вся сумма счёта.
+    // Closed commission: clientRemaining is now stored by financialEngine
+    // (0 for single-delivery, proportional for ongoing services when plannedExpenses > 0)
+    const totalRemaining = aggregateInvoices.reduce((sum, inv) => sum + (isAgencyScheme(inv.scheme)
+      ? agencyReportRow(inv).remaining
+      : Number(inv.calculations?.clientRemaining ?? 0)), 0);
 
     res.json({ count, totalBudget, totalExpenses, totalRemaining });
   } catch (error: unknown) {

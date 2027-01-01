@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Trash2, Plus, Loader2, Key } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDate } from "@/lib/format";
+import { DeleteConfirmDialog } from "@/components/shared/DeleteConfirmDialog";
 
 import type { UserRole } from "@shared/schema";
 
@@ -48,8 +49,9 @@ export const AccessCodesManager = () => {
   const [selectedRole, setSelectedRole] = useState<UserRole>("assistant");
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>("");
   const [selectedClientId, setSelectedClientId] = useState<string>("");
-
-
+  // Удаление кода сначала спрашивает подтверждение, как остальные удаления в кабинете.
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [tokenToDelete, setTokenToDelete] = useState<AccessToken | null>(null);
 
   const fetchTokens = useCallback(async () => {
     setLoading(true);
@@ -370,7 +372,7 @@ export const AccessCodesManager = () => {
                           <Button
                             variant="ghost"
                             size="icon"
-                            onClick={() => handleDeleteToken(token.id)}
+                            onClick={() => { setTokenToDelete(token); setDeleteConfirmOpen(true); }}
                             data-testid={`button-delete-token-${token.id}`}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -387,6 +389,14 @@ export const AccessCodesManager = () => {
           )}
         </CardContent>
       </Card>
+
+      <DeleteConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        onConfirm={() => { setDeleteConfirmOpen(false); if (tokenToDelete) handleDeleteToken(tokenToDelete.id); }}
+        title="Удалить код доступа?"
+        itemName={tokenToDelete?.code}
+      />
     </div>
   );
 };

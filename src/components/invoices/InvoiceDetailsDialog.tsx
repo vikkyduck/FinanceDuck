@@ -2,6 +2,7 @@ import { useInvoiceCommands } from "@/hooks/useInvoiceCommands";
 import { InvoiceTermsSection } from "./details/InvoiceTermsSection";
 import { InvoiceCalculationsSection } from "./details/InvoiceCalculationsSection";
 import { InvoiceExpensesSection } from "./details/InvoiceExpensesSection";
+import { InvoiceStatusConfirmDialog } from "./details/InvoiceStatusConfirmDialog";
 
 import {
   Dialog,
@@ -13,7 +14,6 @@ import {
 
 import { Button } from "@/components/ui/button";
 
-import { formatCurrency } from "@/lib/invoiceCalculations";
 import { Loader2, MessageSquare } from "lucide-react";
 import { SendMessageDialog } from "@/components/messages/SendMessageDialog";
 
@@ -69,16 +69,12 @@ const InvoiceDetailsEditor = ({
     deleteExpense,
     setDeleteExpense,
     deletingExpenseId,
-    pendingStatusChange,
-    setPendingStatusChange,
-    updatingStatus,
     invoiceNumber,
     messageInvoiceOpen,
     setMessageInvoiceOpen,
     messageExpense,
     setMessageExpense,
     handleDeleteExpense,
-    confirmStatusChange,
     permissions,
   } = model;
 
@@ -202,73 +198,7 @@ const InvoiceDetailsEditor = ({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog
-        open={!!pendingStatusChange}
-        onOpenChange={(open) => !open && setPendingStatusChange(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {pendingStatusChange?.hasUnspentReserve
-                ? "Работы ещё не завершены!"
-                : "Изменить статус счёта?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription className="space-y-2">
-              {pendingStatusChange?.hasUnspentReserve ? (
-                <div className="space-y-3">
-                  <p>
-                    У вас остался неиспользованный резерв:{" "}
-                    <strong className="text-primary">
-                      {formatCurrency(
-                        pendingStatusChange.remainingReserve || 0,
-                      )}
-                    </strong>
-                  </p>
-                  <p className="text-amber-600 dark:text-amber-500">
-                    Это может означать, что работы по проекту ещё не завершены.
-                    Рекомендуется сначала добавить все расходы исполнителей или
-                    уменьшить сумму резерва.
-                  </p>
-                  <p>Вы уверены, что хотите отметить счёт как "Оплачен"?</p>
-                </div>
-              ) : (
-                <>
-                  Вы собираетесь изменить статус счёта на "
-                  {pendingStatusChange?.label}".
-                  {pendingStatusChange?.status === "paid" &&
-                    " Это означает, что оплата получена от клиента."}
-                  {pendingStatusChange?.status === "cancelled" &&
-                    " Счёт будет помечен как отменённый и не будет учитываться в расчётах."}{" "}
-                  Продолжить?
-                </>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Отмена</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmStatusChange}
-              disabled={updatingStatus}
-              className={
-                pendingStatusChange?.hasUnspentReserve
-                  ? "bg-amber-600 hover:bg-amber-700"
-                  : ""
-              }
-            >
-              {updatingStatus ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Обновление...
-                </>
-              ) : pendingStatusChange?.hasUnspentReserve ? (
-                "Всё равно отметить оплаченным"
-              ) : (
-                "Изменить статус"
-              )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <InvoiceStatusConfirmDialog model={model} />
 
       {invoiceId && (
         <SendMessageDialog

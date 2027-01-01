@@ -9,16 +9,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrency } from "@/lib/invoiceCalculations";
-import { apiPatch } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useInvoiceNotes } from "@/hooks/useInvoiceNotes";
+import { useInvoiceStatusChange } from "@/hooks/useInvoiceStatusChange";
 import { invalidateFinancialQueries } from "@/lib/financialQueries";
 import { getVisibleFields } from "@/lib/invoicePermissions";
 import { InvoiceNotesField } from "@/components/invoices/details/InvoiceNotesField";
+import { InvoiceStatusConfirmDialog } from "@/components/invoices/details/InvoiceStatusConfirmDialog";
 import { SignedActsSection } from "@/components/invoices/SignedActsSection";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { useToast } from "@/hooks/use-toast";
 import { useDownloadReport } from "@/hooks/useDownloadReport";
 import { useReportPreview } from "@/hooks/useReportPreview";
 import { ReportPreviewDialog } from "@/components/shared/ReportPreviewDialog";
@@ -35,7 +35,6 @@ export default function InvoicePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { role, partnerId: authPartnerId, clientId: authClientId } = useAuth();
-  const { toast } = useToast();
   const isAdmin = role === "admin";
   const isPartner = role === "partner";
   const isClient = role === "client";
@@ -50,6 +49,11 @@ export default function InvoicePage() {
   const { notes, setNotes, updatingNotes, handleUpdateNotes } = useInvoiceNotes({
     invoiceId: id, savedNotes: invoice?.notes, refresh: () => invalidateFinancialQueries(queryClient),
   });
+  // Статус меняется так же, как в окне счёта: подтверждение, предупреждение о резерве, обновление всех сводок.
+  const statusChange = useInvoiceStatusChange({
+    invoiceId: id, status: invoice?.status, plannedExpenses: invoice?.plannedExpenses, expenses,
+    refresh: () => invalidateFinancialQueries(queryClient),
+  });
 
   const handleDownloadClientReport = () => {
     if (!id) return;
@@ -59,18 +63,6 @@ export default function InvoicePage() {
         body: { invoiceId: id },
       });
     });
-  };
-
-  const handleStatusChange = async (newStatus: string) => {
-    if (!id) return;
-    try {
-      await apiPatch(`/invoices/${id}`, { status: newStatus });
-      queryClient.invalidateQueries({ queryKey: ['/api/invoices', 'detail', id] });
-      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
-      toast({ title: "Статус обновлен" });
-    } catch (error) {
-      toast({ title: "Ошибка", description: "Не удалось обновить статус", variant: "destructive" });
-    }
   };
 
   const goBack = () => {
@@ -283,18 +275,19 @@ export default function InvoicePage() {
           <CardContent className="p-4 sm:p-6 pt-0 sm:pt-0">
             <div className="flex flex-wrap gap-2">
               {invoice.status === 'draft' && (
-                <Button onClick={() => handleStatusChange('sent')} data-testid="button-mark-sent">
+                <Button onClick={() => statusChange.handleStatusChangeRequest('sent')} disabled={statusChange.updatingStatus} data-testid="button-mark-sent">
                   Отправить
                 </Button>
               )}
               {invoice.status === 'sent' && (
-                <Button onClick={() => handleStatusChange('paid')} data-testid="button-mark-paid">
+                <Button onClick={() => statusChange.handleStatusChangeRequest('paid')} disabled={statusChange.updatingStatus} data-testid="button-mark-paid">
                   Отметить оплаченным
                 </Button>
               )}
               <Button 
                 variant="destructive" 
-                onClick={() => handleStatusChange('cancelled')}
+                onClick={() => statusChange.handleStatusChangeRequest('cancelled')}
+                disabled={statusChange.updatingStatus}
                 data-testid="button-cancel"
               >
                 Отменить
@@ -303,6 +296,7 @@ export default function InvoicePage() {
           </CardContent>
         </Card>
       )}
+      <InvoiceStatusConfirmDialog model={statusChange} />
     </div>
   );
 }

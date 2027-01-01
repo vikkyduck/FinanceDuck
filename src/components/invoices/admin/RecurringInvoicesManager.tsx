@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DeleteConfirmDialog } from "@/components/shared/DeleteConfirmDialog";
 
 interface RecurringInvoice {
   id: string;
@@ -48,6 +49,9 @@ export function RecurringInvoicesManager() {
   const [backdateDialogOpen, setBackdateDialogOpen] = useState(false);
   const [selectedRecurring, setSelectedRecurring] = useState<RecurringInvoice | null>(null);
   const [backdateFrom, setBackdateFrom] = useState("");
+  // Удаление расписания сначала спрашивает подтверждение, как остальные удаления в кабинете.
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [recurringToDelete, setRecurringToDelete] = useState<RecurringInvoice | null>(null);
   const queryClient = useQueryClient();
   const refetchInterval = useVisibilityAwareInterval();
 
@@ -308,7 +312,7 @@ export function RecurringInvoicesManager() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => deleteMutation.mutate(recurring.id)}
+                        onClick={() => { setRecurringToDelete(recurring); setDeleteConfirmOpen(true); }}
                         disabled={deleteMutation.isPending}
                         data-testid={`button-delete-${recurring.id}`}
                       >
@@ -380,6 +384,16 @@ export function RecurringInvoicesManager() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DeleteConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        onConfirm={() => { setDeleteConfirmOpen(false); if (recurringToDelete) deleteMutation.mutate(recurringToDelete.id); }}
+        title="Удалить расписание?"
+        itemName={recurringToDelete
+          ? `${recurringToDelete.clients?.name || "Клиент"} → ${recurringToDelete.partners?.name || "Партнёр"}, ${formatCurrency(parseFloat(recurringToDelete.amount || "0"))}`
+          : undefined}
+      />
     </Card>
   );
 }

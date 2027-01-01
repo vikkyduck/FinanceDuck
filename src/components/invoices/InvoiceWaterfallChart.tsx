@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
-import { isAgencyScheme } from "@/lib/invoiceHelpers";
+import { isAgencyScheme, percentSuffix } from "@/lib/invoiceHelpers";
 import { formatCurrency } from "@/lib/invoiceCalculations";
 
 interface WaterfallChartProps {
@@ -68,11 +68,8 @@ export function InvoiceWaterfallChart({
     let runningTotal = safeClientBill;
 
     if (isAgencyScheme(scheme)) {
-      const partnerPercent = scheme === "agency_40" ? "16%" : "15%";
-      const adminPercent = scheme === "agency_40" ? "24%" : "15%";
-      
       items.push({
-        name: `Партнёру (${partnerPercent})`,
+        name: `Партнёру${percentSuffix(safePartnerShare, safeClientBill)}`,
         value: -safePartnerShare,
         total: runningTotal - safePartnerShare,
         isPositive: false,
@@ -81,7 +78,7 @@ export function InvoiceWaterfallChart({
       runningTotal -= safePartnerShare;
 
       items.push({
-        name: `Админу (${adminPercent})`,
+        name: `Админу${percentSuffix(safeAdminShare, safeClientBill)}`,
         value: -safeAdminShare,
         total: runningTotal - safeAdminShare,
         isPositive: false,

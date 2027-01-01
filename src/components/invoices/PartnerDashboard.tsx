@@ -13,7 +13,7 @@ import { ExpectedCommissionDashboard } from "./admin/ExpectedCommissionDashboard
 import { useAuth } from "@/hooks/useAuth";
 import { useViewMode } from "@/hooks/useViewMode";
 import { ViewModeToggle } from "@/components/shared/ViewModeToggle";
-import { formatCurrency } from "@/lib/invoiceCalculations";
+import { formatCurrency, getSchemeLabel } from "@/lib/invoiceCalculations";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +39,7 @@ const getSchemeDisplayName = (scheme: string): string => {
     'agency_40': 'Агентский 40%',
     'commission_based': 'По договору',
   };
-  return schemeNames[scheme] || scheme;
+  return schemeNames[scheme] || getSchemeLabel(scheme);
 };
 
 interface DebtInvoice {

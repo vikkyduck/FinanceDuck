@@ -37,7 +37,7 @@ export const InvoiceCard = ({
   const scheme = invoice.scheme as 'agency_30' | 'agency_40' | 'commission_based';
   const clientBill = invoice.client_bill ?? 0;
   const executorExpensesTotal = invoice.executor_expenses_total ?? 0;
-  const commissionRate = invoice.partner_commission_rate ?? invoice.commission_rate ?? undefined;
+  const commissionRate = invoice.commission_rate || undefined;
   const calc = calculateInvoice({ scheme, clientBill, partnerCommRate: commissionRate, executorExpenses: executorExpensesTotal });
 
   const clientRemaining = invoice.client_remaining ?? calc.client_remaining ?? 0;

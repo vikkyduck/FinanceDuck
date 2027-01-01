@@ -2,7 +2,7 @@ import { useState, Fragment, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InvoiceDetailsDialog } from "../InvoiceDetailsDialog";
 import { Clock, ChevronDown, ChevronRight, FileText, Users } from "lucide-react";
-import { formatCurrency } from "@/lib/invoiceCalculations";
+import { formatCurrency, getSchemeLabel } from "@/lib/invoiceCalculations";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
@@ -35,7 +35,7 @@ interface ExpectedCommissionSummary {
   invoices: ExpectedCommissionInvoice[];
 }
 
-const getSchemeLabel = (scheme: string): string => {
+const schemeLabel = (scheme: string): string => {
   const labels: Record<string, string> = {
     'partner_10': '10%',
     'partner_15': '15%',
@@ -43,7 +43,7 @@ const getSchemeLabel = (scheme: string): string => {
     'agency_40': 'Агентский 40%',
     'commission_based': 'По договору',
   };
-  return labels[scheme] || scheme;
+  return labels[scheme] || getSchemeLabel(scheme);
 };
 
 interface ExpectedCommissionDashboardProps {
@@ -209,7 +209,7 @@ export const ExpectedCommissionDashboard = ({
                               {invoice.number}
                             </button>
                             <Badge variant="secondary" className="text-xs">
-                              {getSchemeLabel(invoice.scheme)}
+                              {schemeLabel(invoice.scheme)}
                             </Badge>
                           </div>
                           {invoice.clientName && (

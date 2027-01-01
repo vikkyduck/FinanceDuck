@@ -61,7 +61,7 @@ export function calculateInvoice(input: FinancialInputs): InvoiceCalculations {
 export { formatMoney as formatCurrency, formatDate } from "./format";
 
 export function getSchemeLabel(
-  scheme: import("@shared/financialEngine").InvoiceScheme,
+  scheme: string,
   role?: UserRole,
   commissionRate?: number,
 ): string {
@@ -74,7 +74,7 @@ export function getSchemeLabel(
     case 'commission_based':
       return commissionRate ? `Партнер ${commissionRate}%` : 'Партнерское соглашение';
     default:
-      return String(scheme);
+      return scheme;
   }
 }
 

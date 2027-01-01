@@ -4,6 +4,7 @@ import { useInvoicePage } from '@/hooks/useInvoicePage';
 import { InvoicePagination } from '../InvoicePagination';
 import { useState, useEffect } from "react";
 import { formatMoney } from "@/lib/format";
+import { getSchemeLabel } from "@/lib/invoiceCalculations";
 import { isAgencyScheme, INVOICE_STATUS_LABELS as STATUS_LABELS } from "@/lib/invoiceHelpers";
 import { format, startOfMonth, endOfMonth, subMonths, startOfQuarter, endOfQuarter, subQuarters, startOfYear, endOfYear, subYears } from "date-fns";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -96,7 +97,7 @@ function InvoiceRow({ inv }: { inv: RawInvoice }) {
           {STATUS_LABELS[inv.status] ?? inv.status}
         </span>
         <span className="text-xs text-slate-400 dark:text-slate-500 truncate">
-          {SCHEME_LABELS[inv.scheme] ?? inv.scheme}
+          {SCHEME_LABELS[inv.scheme] ?? getSchemeLabel(inv.scheme)}
         </span>
       </div>
 

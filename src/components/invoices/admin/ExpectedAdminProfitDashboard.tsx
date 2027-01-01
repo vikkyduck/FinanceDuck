@@ -2,7 +2,7 @@ import { useState, Fragment, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { InvoiceDetailsDialog } from "../InvoiceDetailsDialog";
 import { TrendingUp, ChevronDown, ChevronRight, FileText, Users } from "lucide-react";
-import { formatCurrency } from "@/lib/invoiceCalculations";
+import { formatCurrency, getSchemeLabel } from "@/lib/invoiceCalculations";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -36,7 +36,7 @@ interface ExpectedAdminProfitSummary {
   invoices: ExpectedAdminProfitInvoice[];
 }
 
-const getSchemeLabel = (scheme: string): string => {
+const schemeLabel = (scheme: string): string => {
   const labels: Record<string, string> = {
     'partner_10': '10%',
     'partner_15': '15%',
@@ -44,7 +44,7 @@ const getSchemeLabel = (scheme: string): string => {
     'agency_40': 'Агентский 40%',
     'commission_based': 'По договору',
   };
-  return labels[scheme] || scheme;
+  return labels[scheme] || getSchemeLabel(scheme);
 };
 
 interface ExpectedAdminProfitDashboardProps {
@@ -196,7 +196,7 @@ export const ExpectedAdminProfitDashboard = ({
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0 flex-1">
                               <span className="font-medium text-xs text-primary">{invoice.number}</span>
-                              <Badge variant="secondary" className="text-xs shrink-0">{getSchemeLabel(invoice.scheme)}</Badge>
+                              <Badge variant="secondary" className="text-xs shrink-0">{schemeLabel(invoice.scheme)}</Badge>
                             </div>
                             <span className="font-medium text-xs text-emerald-600 dark:text-emerald-400 shrink-0">
                               {formatCurrency(invoice.netProfitAdmin)}
@@ -282,7 +282,7 @@ export const ExpectedAdminProfitDashboard = ({
                                 {invoice.number}
                               </button>
                               <Badge variant="secondary" className="text-xs">
-                                {getSchemeLabel(invoice.scheme)}
+                                {schemeLabel(invoice.scheme)}
                               </Badge>
                             </div>
                             {invoice.clientName && (

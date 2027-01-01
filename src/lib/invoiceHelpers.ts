@@ -16,6 +16,15 @@ export function isAgencyScheme(scheme: string | null | undefined): boolean {
 }
 
 /**
+ * Доля части в сумме для подписи: « (25%)». Считается из тех же сумм, что стоят
+ * рядом с подписью, поэтому не расходится с ними ни при какой схеме. Без суммы — пусто.
+ */
+export function percentSuffix(part: number | null | undefined, whole: number | null | undefined): string {
+  if (!whole || whole <= 0) return "";
+  return ` (${Number((((part ?? 0) / whole) * 100).toFixed(2))}%)`;
+}
+
+/**
  * Единые подписи статусов счёта (единственное число, для отображения).
  * Раньше этот словарь дословно повторялся в 5 файлах. ВНИМАНИЕ: у фильтров
  * (InvoiceFilters) — ДРУГОЙ словарь (множественное число + overdue), он живёт

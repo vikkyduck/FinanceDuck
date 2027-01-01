@@ -1,4 +1,5 @@
-import { readClientReportInvoices } from '../services/clientReportQuery';
+import { agencyReportRow, clientReportTitle, readClientReportInvoices, splitClientReportInvoices } from '../services/clientReportQuery';
+import { isAgencyScheme } from '../../shared/financialEngine';
 import { CommandError } from '../lib/commandError';
 import { z } from "zod";
 import type { AuthMiddleware } from "../middleware";
@@ -207,18 +208,15 @@ exportRouter.post("/api/admin/export/client-report/preview", authMiddleware, req
     invoices = invoices.filter(inv => inv.status !== "cancelled");
 
     const isClient = req.user?.role === "client";
-    // Клиенту «расходы / остаток» считаем только по агентским 30/40 —
+    // Клиенту «расходы / остаток» считаем только по агентским схемам —
     // по commission_based / partner_10 / partner_15 эта раскладка скрыта.
-    const aggregateInvoices = isClient
-      ? invoices.filter(inv => inv.scheme === "agency_30" || inv.scheme === "agency_40" || inv.scheme === "agency")
-      : invoices;
+    const aggregateInvoices = isClient ? splitClientReportInvoices(invoices).agency : invoices;
 
     const count = invoices.length;
     const totalBudget = invoices.reduce((sum, inv) => sum + Number(inv.calculations?.clientBill || inv.clientBill || 0), 0);
     const totalExpenses = aggregateInvoices.reduce((sum, inv) => sum + Number(inv.calculations?.executorExpensesTotal || 0), 0);
     const totalRemaining = aggregateInvoices.reduce((sum, inv) => {
-      const isAgency = inv.scheme === "agency_30" || inv.scheme === "agency_40";
-      if (isAgency) {
+      if (isAgencyScheme(inv.scheme)) {
         // Agency: clientRemaining = clientBaseAfterMargin - expenses (stored correctly in DB)
         return sum + Number(inv.calculations?.clientRemaining ?? (Number(inv.calculations?.clientBill || inv.clientBill || 0) - Number(inv.calculations?.executorExpensesTotal || 0)));
       }
@@ -284,20 +282,10 @@ exportRouter.post("/api/admin/export/client-report-print", authMiddleware, requi
     const fmtDate  = (d: string | null | undefined) => formatDate(d);
     const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;' }[c] || c));
 
-    const agency  = invoices.filter(inv => inv.scheme === "agency_30" || inv.scheme === "agency_40");
-    const closed  = invoices.filter(inv => inv.scheme !== "agency_30" && inv.scheme !== "agency_40");
+    const { agency, closed } = splitClientReportInvoices(invoices);
     const isClient = req.user?.role === "client";
 
-    const agencyRows = agency.map(inv => {
-      const calc = inv.calculations;
-      const bill = Number(calc?.clientBill || inv.clientBill || 0);
-      const rate = inv.scheme === "agency_30" ? 30 : 40;
-      const commission = Number(calc?.agencyMargin || bill * (rate / 100));
-      const budgetAfter = Number(calc?.clientBaseAfterMargin || bill * (1 - rate / 100));
-      const expenses = Number(calc?.executorExpensesTotal || 0);
-      const remaining = Number(calc?.clientRemaining ?? (budgetAfter - expenses));
-      return { inv, bill, rate, commission, budgetAfter, expenses, remaining };
-    });
+    const agencyRows = agency.map(agencyReportRow);
 
     let totalBill = 0, totalAvail = 0, totalSpent = 0, totalLeft = 0;
     for (const r of agencyRows) { totalBill += r.bill; totalAvail += r.budgetAfter; totalSpent += r.expenses; totalLeft += r.remaining; }
@@ -321,7 +309,7 @@ exportRouter.post("/api/admin/export/client-report-print", authMiddleware, requi
       : "за всё время";
 
     const agencyTable = agencyRows.length === 0 ? "" : `
-      <h2>Открытая комиссия (агентские 30%/40%)</h2>
+      <h2>Открытая комиссия (агентские)</h2>
       <table>
         <thead>
           <tr>
@@ -341,7 +329,7 @@ exportRouter.post("/api/admin/export/client-report-print", authMiddleware, requi
               <td class="num">${fmtMoney(r.budgetAfter)}</td>
               <td class="num">${fmtMoney(r.expenses)}</td>
               <td class="num strong">${fmtMoney(r.remaining)}</td>
-              <td class="notes">${esc(r.inv.notes || r.inv.description || "")}</td>
+              <td class="notes">${esc(r.title)}</td>
             </tr>
           `).join("")}
         </tbody>
@@ -362,7 +350,7 @@ exportRouter.post("/api/admin/export/client-report-print", authMiddleware, requi
                   <td class="num">${fmtMoney(Number(inv.calculations?.clientBill || inv.clientBill || 0))}</td>
                   <td>${fmtDate(inv.paymentDate)}</td>
                   <td>${fmtDate(inv.actualPaymentDate)}</td>
-                  <td class="notes">${esc(inv.clientTitle || inv.notes || inv.description || "")}</td>
+                  <td class="notes">${esc(clientReportTitle(inv))}</td>
                 </tr>
               `).join("")}
             </tbody>
@@ -385,7 +373,7 @@ exportRouter.post("/api/admin/export/client-report-print", authMiddleware, requi
                 <td class="num">${fmtMoney(bill)}</td>
                 <td class="num">${fmtMoney(exp)}</td>
                 <td class="num strong">${fmtMoney(rem)}</td>
-                <td class="notes">${esc(inv.clientTitle || inv.notes || inv.description || "")}</td>
+                <td class="notes">${esc(clientReportTitle(inv))}</td>
               </tr>`;
             }).join("")}
           </tbody>
@@ -511,8 +499,8 @@ exportRouter.post("/api/admin/export/client-report-pdf", authMiddleware, require
     const fmtDate  = (d: string | null | undefined) => formatDate(d);
     const isClient = req.user?.role === "client";
 
-    const agency = invoices.filter(inv => inv.scheme === "agency_30" || inv.scheme === "agency_40");
-    const closed = invoices.filter(inv => inv.scheme !== "agency_30" && inv.scheme !== "agency_40");
+    const { agency, closed } = splitClientReportInvoices(invoices);
+    const agencyRows = agency.map(agencyReportRow);
 
     const PDFKitModule = await import("pdfkit");
     const PDFDocument = PDFKitModule.default;
@@ -547,15 +535,7 @@ exportRouter.post("/api/admin/export/client-report-pdf", authMiddleware, require
 
     // ---- summary ----
     let sBill = 0, sAvail = 0, sSpent = 0, sLeft = 0;
-    for (const inv of agency) {
-      const c = inv.calculations;
-      const bill = Number(c?.clientBill || inv.clientBill || 0);
-      const rate = inv.scheme === "agency_30" ? 30 : 40;
-      const budgetAfter = Number(c?.clientBaseAfterMargin || bill * (1 - rate / 100));
-      const exp = Number(c?.executorExpensesTotal || 0);
-      const rem = Number(c?.clientRemaining ?? (budgetAfter - exp));
-      sBill += bill; sAvail += budgetAfter; sSpent += exp; sLeft += rem;
-    }
+    for (const r of agencyRows) { sBill += r.bill; sAvail += r.budgetAfter; sSpent += r.expenses; sLeft += r.remaining; }
     for (const inv of closed) {
       const bill = Number(inv.calculations?.clientBill || inv.clientBill || 0);
       sBill += bill;
@@ -644,26 +624,17 @@ exportRouter.post("/api/admin/export/client-report-pdf", authMiddleware, require
         { label: "Осталось", width: 70, align: "right" as const },
         { label: "За что", width: 280 },
       ];
-      const rows = agency.map(inv => {
-        const c = inv.calculations;
-        const bill = Number(c?.clientBill || inv.clientBill || 0);
-        const rate = inv.scheme === "agency_30" ? 30 : 40;
-        const comm = Number(c?.agencyMargin || bill * (rate / 100));
-        const budget = Number(c?.clientBaseAfterMargin || bill * (1 - rate / 100));
-        const exp = Number(c?.executorExpensesTotal || 0);
-        const rem = Number(c?.clientRemaining ?? (budget - exp));
-        return [
-          inv.invoiceNumber || "—",
-          statusMap[inv.status] || inv.status,
-          fmtMoney(bill),
-          `${fmtMoney(comm)} (${rate}%)`,
-          fmtMoney(budget),
-          fmtMoney(exp),
-          fmtMoney(rem),
-          inv.clientTitle || inv.notes || inv.description || "",
-        ];
-      });
-      renderTable("Открытая комиссия (агентские 30%/40%)", headers, rows);
+      const rows = agencyRows.map(r => [
+        r.inv.invoiceNumber || "—",
+        statusMap[r.inv.status] || r.inv.status,
+        fmtMoney(r.bill),
+        `${fmtMoney(r.commission)} (${r.rate}%)`,
+        fmtMoney(r.budgetAfter),
+        fmtMoney(r.expenses),
+        fmtMoney(r.remaining),
+        r.title,
+      ]);
+      renderTable("Открытая комиссия (агентские)", headers, rows);
     }
 
     // closed table
@@ -683,7 +654,7 @@ exportRouter.post("/api/admin/export/client-report-pdf", authMiddleware, require
           fmtMoney(Number(inv.calculations?.clientBill || inv.clientBill || 0)),
           fmtDate(inv.paymentDate),
           fmtDate(inv.actualPaymentDate),
-          inv.clientTitle || inv.notes || inv.description || "",
+          clientReportTitle(inv),
         ]);
         renderTable("Счета (партнёрские и комиссионные)", headers, rows);
       } else {
@@ -706,7 +677,7 @@ exportRouter.post("/api/admin/export/client-report-pdf", authMiddleware, require
             fmtMoney(bill),
             fmtMoney(exp),
             fmtMoney(rem),
-            inv.clientTitle || inv.notes || inv.description || "",
+            clientReportTitle(inv),
           ];
         });
         renderTable("Закрытая комиссия (партнёрские и комиссионные)", headers, rows);
@@ -806,10 +777,9 @@ exportRouter.post("/api/admin/export/client-report", authMiddleware, requireRole
 
     const statusMap: Record<string, string> = { draft: "Черновик", sent: "Отправлен", paid: "Оплачен", cancelled: "Отменён" };
 
-    // «Открытая комиссия» — только agency_30/40. commission_based для клиента
+    // «Открытая комиссия» — все агентские схемы. commission_based для клиента
     // идёт в закрытый лист «Счета» (без расходов/остатка/комиссии).
-    const agencyInvoices = invoices.filter(inv => inv.scheme === "agency_30" || inv.scheme === "agency_40");
-    const closedInvoices = invoices.filter(inv => inv.scheme !== "agency_30" && inv.scheme !== "agency_40");
+    const { agency: agencyInvoices, closed: closedInvoices } = splitClientReportInvoices(invoices);
 
     if (agencyInvoices.length > 0) {
       const sheet = workbook.addWorksheet("Открытая комиссия");
@@ -828,24 +798,17 @@ exportRouter.post("/api/admin/export/client-report", authMiddleware, requireRole
       headerRow.font = { bold: true };
       headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE0E0E0" } };
 
-      for (const inv of agencyInvoices) {
-        const calc = inv.calculations;
-        const clientBill = Number(calc?.clientBill || inv.clientBill || 0);
-        const marginRate = inv.scheme === "agency_30" ? 30 : 40;
-        const commissionAmount = Number(calc?.agencyMargin || clientBill * (marginRate / 100));
-        const budgetAfterMargin = Number(calc?.clientBaseAfterMargin || clientBill * (1 - marginRate / 100));
-        const expenses = Number(calc?.executorExpensesTotal || 0);
-        const remaining = Number(calc?.clientRemaining ?? (budgetAfterMargin - expenses));
+      for (const r of agencyInvoices.map(agencyReportRow)) {
         sheet.addRow({
-          number: inv.invoiceNumber || "—",
-          status: statusMap[inv.status] || inv.status,
-          clientBill,
-          commissionRate: `${marginRate}%`,
-          commissionAmount,
-          budgetAfterMargin,
-          expenses,
-          remaining,
-          notes: inv.clientTitle || inv.notes || inv.description || "",
+          number: r.inv.invoiceNumber || "—",
+          status: statusMap[r.inv.status] || r.inv.status,
+          clientBill: r.bill,
+          commissionRate: `${r.rate}%`,
+          commissionAmount: r.commission,
+          budgetAfterMargin: r.budgetAfter,
+          expenses: r.expenses,
+          remaining: r.remaining,
+          notes: r.title,
         });
       }
     }
@@ -886,7 +849,7 @@ exportRouter.post("/api/admin/export/client-report", authMiddleware, requireRole
             clientBill,
             paymentDate: formatDate(inv.paymentDate),
             actualPaymentDate: formatDate(inv.actualPaymentDate),
-            notes: inv.clientTitle || inv.notes || inv.description || "",
+            notes: clientReportTitle(inv),
           });
         } else {
           const expenses = Number(calc?.executorExpensesTotal || 0);
@@ -900,7 +863,7 @@ exportRouter.post("/api/admin/export/client-report", authMiddleware, requireRole
             clientBill,
             expenses,
             remaining,
-            notes: inv.clientTitle || inv.notes || inv.description || "",
+            notes: clientReportTitle(inv),
           });
         }
       }

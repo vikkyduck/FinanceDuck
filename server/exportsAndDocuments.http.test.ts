@@ -68,3 +68,51 @@ it('bounds printable client reports before rendering and never silently truncate
     }
   });
 });
+
+it('отчёт клиенту раскладывает бюджет по гибкой агентской схеме в печати, PDF и Excel', async () => {
+  const clientId = '00000000-0000-4000-8000-000000000001';
+  const invoice = (invoiceNumber: string, scheme: string, clientBill: string, calculations: Record<string, string>) => ({
+    id: `id-${invoiceNumber}`, clientId, partnerId: 'partner', invoiceNumber, scheme, status: 'paid', clientBill, paymentDate: '2026-11-20',
+    clientTitle: `За что ${invoiceNumber}`, notes: 'примечание', createdAt: '2026-11-01T00:00:00.000Z', client: { id: clientId, name: 'Клиент' }, calculations: { clientBill, ...calculations } });
+  const rows = [
+    // Гибкая «Агентская»: комиссия агентства 25 %, процент хранится в расчёте счёта.
+    invoice('FLEX-1', 'agency', '100000.00', { commissionRate: '25.00', agencyMargin: '25000.00', clientBaseAfterMargin: '75000.00', executorExpensesTotal: '5000.00', clientRemaining: '70000.00' }),
+    // Старая строка без сохранённого бюджета: бюджет — сумма минус комиссия агентства.
+    invoice('FLEX-2', 'agency', '2000.00', { commissionRate: '10.00', agencyMargin: '200.00' }),
+    invoice('A30-1', 'agency_30', '10000.00', { agencyMargin: '3000.00', clientBaseAfterMargin: '7000.00', executorExpensesTotal: '0.00', clientRemaining: '7000.00' }),
+    invoice('CB-1', 'commission_based', '50000.00', { commissionRate: '12.00', commissionAmount: '6000.00', executorExpensesTotal: '1000.00', clientRemaining: '0.00' }),
+  ];
+  const storage = { async *invoiceExportPages() { yield rows; } } as unknown as ExportStore;
+  const asClient: AuthMiddleware = async (req, _res, next) => { req.user = { role: 'client', clientId, token: { id: 'actor', role: 'client' } as never }; next(); };
+  await withServer(createExportRouter(storage, asClient), async url => {
+    const post = (endpoint: string) => fetch(`${url}/api/admin/export/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+
+    const html = (await (await post('client-report-print')).text()).replace(/\s+/g, ' ');
+    const [agencyTable, closedTable] = html.split('<h2>').slice(1);
+    for (const shown of ['FLEX-1', '(25%)', 'За что FLEX-1', 'FLEX-2', '(10%)', 'A30-1', '(30%)']) expect(agencyTable, shown).toContain(shown);
+    expect(closedTable).toContain('CB-1');
+    expect(closedTable).not.toContain('FLEX-1');
+    // «Доступно вам»: 75 000 + 1 800 + 7 000 после комиссии агентства и 50 000 по клиентской схеме.
+    const card = (label: string) => html.match(new RegExp(`${label}</div><div class="value">([^<]*)<`))![1].replace(/\D/g, '');
+    expect([card('Доступно вам'), card('Потрачено'), card('Осталось')]).toEqual(['133800', '5000', '78800']);
+
+    const xlsx = await post('client-report');
+    expect(xlsx.status).toBe(200);
+    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(Buffer.from(await xlsx.arrayBuffer()) as never);
+    const sheetRows = (name: string) => {
+      const found: unknown[][] = [];
+      workbook.getWorksheet(name)!.eachRow((row, index) => { if (index > 1) found.push((row.values as unknown[]).slice(1, 10)); });
+      return found;
+    };
+    expect(sheetRows('Открытая комиссия')).toEqual(expect.arrayContaining([
+      ['FLEX-1', 'Оплачен', 100000, '25%', 25000, 75000, 5000, 70000, 'За что FLEX-1'],
+      ['FLEX-2', 'Оплачен', 2000, '10%', 200, 1800, 0, 1800, 'За что FLEX-2'],
+      ['A30-1', 'Оплачен', 10000, '30%', 3000, 7000, 0, 7000, 'За что A30-1'],
+    ]));
+    expect(sheetRows('Счета').map(row => row[0])).toEqual(['CB-1']);
+
+    const pdf = await post('client-report-pdf');
+    expect(pdf.status).toBe(200);
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString()).toBe('%PDF');
+  });
+});

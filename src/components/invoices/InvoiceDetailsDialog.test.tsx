@@ -92,3 +92,31 @@ it('saves the comment from the details dialog and shows what the server stored',
   expect(notesField().props.value).toBe('сохранено сервером');
   expect(byTestId('button-save-invoice-notes').props.disabled).toBe(true);
 });
+
+it('asks before marking the invoice paid and saves the status after the confirmation', async () => {
+  let status = 'sent';
+  const patches: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/expenses')) return new Response('[]');
+    if (init?.method === 'PATCH') { const body = JSON.parse(String(init.body)) as { status: string }; patches.push(body); status = body.status; }
+    return new Response(JSON.stringify({ ...invoice, status }));
+  }));
+  tree = create(<QueryClientProvider client={client}>
+    <InvoiceDetailsDialog open onOpenChange={() => {}} invoiceId={id} canEdit userRole="admin" />
+  </QueryClientProvider>);
+  await wait(100);
+  const statusSelect = () => tree.root.findAll(node => typeof node.props.onValueChange === 'function' && ['sent', 'paid'].includes(node.props.value))[0];
+  const confirm = () => tree.root.findAll(node => typeof node.type !== 'string' && typeof node.props.onClick === 'function'
+    && node.props.children === 'Изменить статус')[0];
+
+  statusSelect().props.onValueChange('paid');
+  await wait(20);
+  expect(patches).toEqual([]);
+  expect(JSON.stringify(tree.toJSON())).toContain('Изменить статус счёта?');
+
+  confirm().props.onClick();
+  await wait(200);
+  expect(patches).toEqual([{ status: 'paid' }]);
+  expect(statusSelect().props.value).toBe('paid');
+  expect(confirm()).toBeUndefined();
+});

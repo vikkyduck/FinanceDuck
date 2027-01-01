@@ -1,6 +1,3 @@
-import { financialKeys } from '@/lib/financialQueries';
-import { useQueryClient } from '@tanstack/react-query';
-import type { InvoiceDto, ExpenseDto } from '@shared/contracts';
 import { useEffect, useMemo } from 'react';
 import { useInvoiceData } from './useInvoiceData';
 import { invoiceDetailsView } from '@/lib/invoiceDetailsView';
@@ -9,7 +6,6 @@ import { useToast } from './use-toast';
 
 /** Server data belongs to the current query key, so a late response cannot replace another invoice. */
 export function useInvoice(invoiceId: string | null, open: boolean) {
-  const queryClient = useQueryClient();
   const { toast } = useToast();
   const query = useInvoiceData(invoiceId, open);
   useEffect(() => {
@@ -21,8 +17,5 @@ export function useInvoice(invoiceId: string | null, open: boolean) {
   return {
     invoice, expenses, loading: query.isLoading, error: query.error,
     fetchInvoiceDetails: query.refetch,
-    setStatus: (status: InvoiceDto['status']) => queryClient.setQueryData<{ invoice: InvoiceDto; expenses: ExpenseDto[] }>(
-      financialKeys.invoice(invoiceId), previous => previous ? { ...previous, invoice: { ...previous.invoice, status } } : previous),
-
   };
 }

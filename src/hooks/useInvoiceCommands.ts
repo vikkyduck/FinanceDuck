@@ -15,9 +15,9 @@ import { useInvoiceStatusCommands } from './useInvoiceStatusCommands';
 export function useInvoiceCommands({ open, invoiceId, canEdit = false, userRole = 'client' }: { open: boolean; invoiceId: string | null; canEdit?: boolean; userRole?: UserRole }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { invoice, setStatus, expenses, loading, error } = useInvoice(invoiceId, open);
+  const { invoice, expenses, loading, error } = useInvoice(invoiceId, open);
   const fetchInvoiceDetails = () => invalidateFinancialQueries(queryClient);
-  const context = { invoiceId, invoice, expenses, setStatus, refresh: fetchInvoiceDetails };
+  const context = { invoiceId, invoice, expenses, refresh: fetchInvoiceDetails };
   const status = useInvoiceStatusCommands(context);
   const metadata = useInvoiceMetadataCommands(context);
   const financial = useInvoiceFinancialTerms(context);
@@ -32,7 +32,7 @@ export function useInvoiceCommands({ open, invoiceId, canEdit = false, userRole 
   const getStatusLabel = (value: string) => ({ draft: 'Черновик', sent: 'Отправлен', paid: 'Оплачен', cancelled: 'Отменен' }[value] ?? value);
   return {
     ...status, ...metadata, ...financial, ...expense, ...period,
-    toast, queryClient, invoice, setStatus, expenses, loading, error, fetchInvoiceDetails,
+    toast, queryClient, invoice, expenses, loading, error, fetchInvoiceDetails,
     messageInvoiceOpen, setMessageInvoiceOpen, messageExpense, setMessageExpense,
     getStatusLabel, calcRaw, calc, isAgency30, permissions, open, invoiceId, canEdit, userRole,
   };

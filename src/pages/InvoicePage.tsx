@@ -11,6 +11,10 @@ import { Separator } from "@/components/ui/separator";
 import { formatCurrency } from "@/lib/invoiceCalculations";
 import { apiPatch } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { useInvoiceNotes } from "@/hooks/useInvoiceNotes";
+import { invalidateFinancialQueries } from "@/lib/financialQueries";
+import { getVisibleFields } from "@/lib/invoicePermissions";
+import { InvoiceNotesField } from "@/components/invoices/details/InvoiceNotesField";
 import { SignedActsSection } from "@/components/invoices/SignedActsSection";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -43,6 +47,9 @@ export default function InvoicePage() {
   const { data, isLoading: invoiceLoading, error, refetch } = useInvoiceData(id ?? null);
   const invoice = data?.invoice;
   const expenses = data?.expenses ?? [];
+  const { notes, setNotes, updatingNotes, handleUpdateNotes } = useInvoiceNotes({
+    invoiceId: id, savedNotes: invoice?.notes, refresh: () => invalidateFinancialQueries(queryClient),
+  });
 
   const handleDownloadClientReport = () => {
     if (!id) return;
@@ -102,6 +109,8 @@ export default function InvoicePage() {
   const partnerReward = isAgencyScheme(invoice.scheme) ? calc?.partnerShareFromMargin : calc?.commissionAmount;
   const totalExpenses = calc?.executorExpensesTotal;
   const displayMoney = (value: string | null | undefined) => value == null ? '—' : formatCurrency(parseNum(value));
+  // Право то же, что в окне счёта: комментарий правят администратор, ассистент и бухгалтер.
+  const canEditNotes = role ? getVisibleFields(role, invoice.scheme).canEditNotes : false;
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-4 sm:space-y-6">
@@ -178,7 +187,15 @@ export default function InvoicePage() {
                 </p>
               </div>
             )}
-            {invoice.notes && (
+            {canEditNotes ? (
+              <InvoiceNotesField
+                notes={notes}
+                savedNotes={invoice.notes}
+                setNotes={setNotes}
+                updatingNotes={updatingNotes}
+                handleUpdateNotes={handleUpdateNotes}
+              />
+            ) : invoice.notes && (
               <div className="col-span-2">
                 <span className="text-sm text-muted-foreground">Примечания</span>
                 <p className="font-medium">{invoice.notes}</p>

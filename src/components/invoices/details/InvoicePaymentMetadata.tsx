@@ -4,12 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 
-import { Textarea } from "@/components/ui/textarea";
+import { InvoiceNotesField } from "./InvoiceNotesField";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { formatDate } from "@/lib/invoiceCalculations";
-import { CalendarIcon, Loader2, X } from "lucide-react";
+import { CalendarIcon, X } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -181,34 +181,13 @@ export function InvoicePaymentMetadata({ model }: { model: Props }) {
         </>
       )}
       {permissions.canEditNotes && (
-        <>
-          <div className="col-span-full">
-            <Label>Комментарий</Label>
-            <div className="flex gap-2 mt-1">
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Добавьте комментарий к счёту..."
-                className="flex-1 min-h-[80px]"
-                disabled={updatingNotes}
-              />
-              <Button
-                onClick={handleUpdateNotes}
-                disabled={updatingNotes || notes === (invoice.notes || "")}
-                size="sm"
-              >
-                {updatingNotes ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Сохранение...
-                  </>
-                ) : (
-                  "Сохранить"
-                )}
-              </Button>
-            </div>
-          </div>
-        </>
+        <InvoiceNotesField
+          notes={notes}
+          savedNotes={invoice.notes}
+          setNotes={setNotes}
+          updatingNotes={updatingNotes}
+          handleUpdateNotes={handleUpdateNotes}
+        />
       )}
       {!permissions.canEditStatus &&
         !permissions.canEditPaymentDates &&

@@ -119,6 +119,27 @@ describe('клиенты и партнёры', () => {
     expect((await request('admin', `/api/clients/${client.id}/partners`, 'PUT', { partnerIds: [partner.id, ''] })).status).toBe(200);
   });
 
+  it('правка клиента не администратором не трогает связи с партнёрами', async () => {
+    const state = async () => ({
+      links: (await db.select().from(s.clientPartners).where(eq(s.clientPartners.clientId, client.id))).map(row => row.partnerId),
+      row: (await db.select().from(s.clients).where(eq(s.clients.id, client.id)))[0],
+    });
+    const linked = { links: [partner.id], row: expect.objectContaining({ partnerId: partner.id }) };
+    expect((await request('admin', `/api/clients/${client.id}/partners`, 'PUT', { partnerIds: [partner.id] })).status).toBe(200);
+    expect(await state()).toMatchObject(linked);
+
+    // Ассистенту связи клиента не показывают, поэтому его окно присылает пустой список.
+    expect((await request('assistant', `/api/clients/${client.id}`, 'PATCH', { phone: '+7 900 000-00-00', partnerIds: [] })).status).toBe(200);
+    expect(await state()).toMatchObject({ ...linked, row: expect.objectContaining({ partnerId: partner.id, phone: '+7 900 000-00-00' }) });
+    expect((await lastLog('update_client')).details).not.toContain('partnerIds');
+
+    // Администратор видит связи и по-прежнему может их снять и вернуть.
+    expect((await request('admin', `/api/clients/${client.id}`, 'PATCH', { partnerIds: [] })).status).toBe(200);
+    expect(await state()).toMatchObject({ links: [], row: expect.objectContaining({ partnerId: null }) });
+    expect((await request('admin', `/api/clients/${client.id}`, 'PATCH', { partnerIds: [partner.id] })).status).toBe(200);
+    expect(await state()).toMatchObject(linked);
+  });
+
   it('партнёр сохраняется очищенным, мусор в ставке отклоняется', async () => {
     const created = await request('admin', '/api/partners', 'POST', { name: `Партнёр${SCRIPT} <b>№1</b>`, email: 'a@b.ru\nBcc: x@y.ru', commissionRate: 12.5, leverageRole: 'external' });
     expect(created.status).toBe(201);

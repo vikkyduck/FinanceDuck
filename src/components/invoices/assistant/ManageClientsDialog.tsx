@@ -261,11 +261,12 @@ export const ManageClientsDialog = ({ open, onOpenChange }: ManageClientsDialogP
           ? { tgBotToken: editForm.tgBotToken.trim() }
           : {});
       // Единый механизм: partnerIds → сервер сам синхронит client_partners + partner_id.
+      // Список отправляет только администратор: остальным связи клиента не показывают.
       await invoiceService.updateClient(editingId, {
         name: editForm.name.trim(),
         telegram: editForm.telegram.trim() || undefined,
         phone: editForm.phone.trim() || undefined,
-        partnerIds: editForm.partnerIds,
+        ...(isAdmin ? { partnerIds: editForm.partnerIds } : {}),
         tgChatId: editForm.tgChatId.trim() || null,
         ...tokenUpdate,
         contactPerson: editForm.contactPerson.trim() || null,

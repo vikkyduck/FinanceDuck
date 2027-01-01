@@ -17,6 +17,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getTimeBasedGreeting } from "@/lib/greetingUtils";
 import { useInvalidateAllDashboards, useAdminDashboardRefresh } from "@/hooks/useAdminDashboardRefresh";
 import { useExportMyInvoices } from "@/hooks/useExportMyInvoices";
+import { useUrlCommand } from "@/hooks/useUrlCommand";
 
 export const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ export const AdminDashboard = () => {
   const invalidateAllDashboards = useInvalidateAllDashboards();
   useAdminDashboardRefresh();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  useUrlCommand("action", (action) => { if (action === "new") setCreateDialogOpen(true); });
   const [partnersDialogOpen, setPartnersDialogOpen] = useState(false);
   const [clientsDialogOpen, setClientsDialogOpen] = useState(false);
   const [accessCodesDialogOpen, setAccessCodesDialogOpen] = useState(false);

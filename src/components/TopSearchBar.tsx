@@ -68,7 +68,7 @@ export function TopSearchBar() {
     if (role === "admin" || role === "assistant") {
       a.push({ id: "qa-overdue",  label: "Только просроченные", icon: AlertTriangle, url: "/invoices?statusFilter=overdue", hint: "Фильтр" });
       a.push({ id: "qa-pending",  label: "Ожидают оплаты",      icon: Clock,         url: "/invoices?statusFilter=sent",    hint: "Фильтр" });
-      a.push({ id: "qa-new",      label: "Создать счёт",        icon: Plus,          url: "/invoices?action=new",           hint: "Действие" });
+      a.push({ id: "qa-new",      label: "Создать счёт",        icon: Plus,          url: "/?action=new",                   hint: "Действие" });
     }
     return a;
   })();

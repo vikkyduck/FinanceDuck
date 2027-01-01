@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion, AnimatePresence } from "framer-motion";
 import { AdminDashboardMetrics } from "@/components/invoices/admin/AdminDashboardMetrics";
@@ -17,6 +18,9 @@ import { ExpectedAdminProfitDashboard } from "@/components/invoices/admin/Expect
 import { RecurringInvoicesManager } from "@/components/invoices/admin/RecurringInvoicesManager";
 import { AdminInvoicesList } from "@/components/invoices/admin/AdminInvoicesList";
 import { useViewMode } from "@/hooks/useViewMode";
+import { YearSelect } from "@/components/shared/YearSelect";
+import { apiGet } from "@/lib/api";
+import { financialKeys } from "@/lib/financialQueries";
 import { useCollapsibleSections } from "@/hooks/useCollapsibleSections";
 import { ViewModeToggle } from "@/components/shared/ViewModeToggle";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
@@ -28,9 +32,16 @@ import { useSearchParams } from "react-router-dom";
 const StatsPage = () => {
   const { role, isLoading } = useAuth();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  // Годы с данными — те же, что в годовой сводке на главной: общий запрос и общий кэш.
+  const today = new Date();
+  const { data: years = [today.getFullYear()] } = useQuery({
+    queryKey: financialKeys.adminStats(today.getFullYear(), today.getMonth()),
+    queryFn: () => apiGet<{ availableYears: number[] }>(`/admin/dashboard-stats?year=${today.getFullYear()}&month=${today.getMonth()}`),
+    select: (stats) => stats.availableYears,
+    enabled: role === 'admin',
+  });
   const { viewMode, setViewMode } = useViewMode();
   const [searchParams] = useSearchParams();
-  const showAlerts = searchParams.get('alerts') === 'true';
   
   // Get tab from URL params, default to 'overview'
   const urlTab = searchParams.get('tab');
@@ -188,10 +199,7 @@ const StatsPage = () => {
                   }
                 >
                   <div className="px-0 -mx-6">
-                    <AdminInvoicesList 
-                      viewMode={viewMode}
-                      initialStatusFilter={showAlerts ? 'overdue' : undefined}
-                    />
+                    <AdminInvoicesList viewMode={viewMode} />
                   </div>
                 </CollapsibleSection>
               </motion.div>
@@ -209,6 +217,9 @@ const StatsPage = () => {
               >
                 <LazyRevenueForecastChart monthsAhead={6} />
                 <RevenueForecastTable />
+                <div className="flex justify-end">
+                  <YearSelect value={selectedYear} years={years} onChange={setSelectedYear} />
+                </div>
                 <LazySalesStatistics year={selectedYear} />
                 <LazyMonthlySalesChart year={selectedYear} />
                 <MonthlyFinancialTable year={selectedYear} />

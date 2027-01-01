@@ -222,7 +222,7 @@ export function AppSidebar() {
                 <Badge 
                   variant="destructive"
                   className="cursor-pointer hover:opacity-80 transition-opacity"
-                  onClick={() => handleNavigation('/invoices?alerts=true')}
+                  onClick={() => handleNavigation('/invoices?statusFilter=overdue')}
                 >
                   {totalAlerts}
                 </Badge>
@@ -234,7 +234,7 @@ export function AppSidebar() {
           <div className="flex flex-col items-center">
             <div
               className="p-1.5 relative cursor-pointer hover:opacity-80 transition-opacity"
-              onClick={() => totalAlerts > 0 && handleNavigation('/invoices?alerts=true')}
+              onClick={() => totalAlerts > 0 && handleNavigation('/invoices?statusFilter=overdue')}
               title="Без Воды"
             >
               {/* Знак бренда в свёрнутом виде — маркер-узел системы */}

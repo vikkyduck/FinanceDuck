@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Users, Building, Download, Loader2 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { DashboardHeader } from "@/components/layout/DashboardHeader";
 import { CreateInvoiceDialog } from "./assistant/CreateInvoiceDialog";
@@ -17,15 +17,16 @@ import { ViewModeToggle } from "@/components/shared/ViewModeToggle";
 import { showSuccess } from "@/lib/errorHandler";
 import { useQueryClient } from "@tanstack/react-query";
 import { useExportMyInvoices } from "@/hooks/useExportMyInvoices";
+import { useUrlCommand } from "@/hooks/useUrlCommand";
+import { invalidateFinancialQueries } from "@/lib/financialQueries";
 
 export const AssistantDashboard = () => {
   const navigate = useNavigate();
   const { logout } = useAuth();
   const queryClient = useQueryClient();
   const { viewMode, setViewMode } = useViewMode({ defaultMode: 'table' });
-  const [searchParams] = useSearchParams();
-  const showAlerts = searchParams.get('alerts') === 'true';
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  useUrlCommand("action", (action) => { if (action === "new") setCreateDialogOpen(true); });
   const [partnersDialogOpen, setPartnersDialogOpen] = useState(false);
   const [clientsDialogOpen, setClientsDialogOpen] = useState(false);
   const { handleExport, isExporting } = useExportMyInvoices();
@@ -83,11 +84,7 @@ export const AssistantDashboard = () => {
             />
           </CardHeader>
           <CardContent className="px-0">
-            <InvoicesList 
-              viewMode={viewMode}
-              initialStatusFilter={showAlerts ? 'overdue' : undefined}
-              key={createDialogOpen ? 'dialog-open' : 'dialog-closed'} 
-            />
+            <InvoicesList viewMode={viewMode} />
           </CardContent>
         </Card>
       </div>
@@ -96,7 +93,7 @@ export const AssistantDashboard = () => {
         open={createDialogOpen}
         onOpenChange={setCreateDialogOpen}
         onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+          invalidateFinancialQueries(queryClient);
         }}
       />
       <ManagePartnersDialog 

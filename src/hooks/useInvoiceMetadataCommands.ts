@@ -2,20 +2,20 @@ import { apiPatch } from '@/lib/api';
 import { useState } from 'react';
 import type { InvoiceEditorContext } from './invoiceEditorContext';
 import { useToast } from './use-toast';
+import { useInvoiceNotes } from './useInvoiceNotes';
 
 /** Invoice identity, labels, ownership and visibility. */
 export function useInvoiceMetadataCommands({ invoiceId, invoice, refresh: fetchInvoiceDetails }: InvoiceEditorContext) {
   const { toast } = useToast();
+  const { notes, setNotes, updatingNotes, setUpdatingNotes, handleUpdateNotes } =
+    useInvoiceNotes({ invoiceId, savedNotes: invoice?.notes, refresh: fetchInvoiceDetails });
   // Черновик поля: null — пользователь его не трогал, показываем значение с сервера.
-  const [notesDraft, setNotes] = useState<string | null>(null);
-  const [updatingNotes, setUpdatingNotes] = useState(false);
   const [invoiceNumberDraft, setInvoiceNumber] = useState<string | null>(null);
   const [updatingInvoiceNumber, setUpdatingInvoiceNumber] = useState(false);
   const [hideDraft, setHideFromAssistant] = useState<boolean | null>(null);
   const [updatingHideFromAssistant, setUpdatingHideFromAssistant] =
     useState(false);
   const [clientTitleDraft, setClientTitleEdit] = useState<string | null>(null);
-  const notes = notesDraft ?? (invoice?.notes || '');
   const invoiceNumber = invoiceNumberDraft ?? (invoice?.invoice_number || '');
   const hideFromAssistant = hideDraft ?? (invoice?.hidden_from_assistant || false);
   const clientTitleEdit = clientTitleDraft ?? invoice?.client_title ?? '';
@@ -23,29 +23,6 @@ export function useInvoiceMetadataCommands({ invoiceId, invoice, refresh: fetchI
   const [moveOpen, setMoveOpen] = useState(false);
   const [moveClientId, setMoveClientId] = useState<string>("");
   const [movingInvoice, setMovingInvoice] = useState(false);
-  const handleUpdateNotes = async () => {
-    if (!invoiceId) return;
-
-    setUpdatingNotes(true);
-
-    try {
-      await apiPatch(`/invoices/${invoiceId}`, { notes: notes.trim() || null });
-      toast({
-        title: "Успешно",
-        description: "Комментарий обновлён",
-      });
-      await fetchInvoiceDetails();
-      setNotes(null);
-    } catch (error: unknown) {
-      toast({
-        title: "Ошибка",
-        description: error instanceof Error ? error.message : String(error),
-        variant: "destructive",
-      });
-    }
-
-    setUpdatingNotes(false);
-  };
   const handleUpdateInvoiceNumber = async () => {
     if (!invoiceId) return;
 

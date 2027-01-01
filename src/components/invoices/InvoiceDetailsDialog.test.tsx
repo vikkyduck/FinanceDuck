@@ -68,3 +68,27 @@ it('keeps typed bill and notes on an invoice with a payment date without a rende
   expect(notesField().props.value).toBe('введено вручную');
   expect(renders).toBeLessThanOrEqual(20);
 });
+
+it('saves the comment from the details dialog and shows what the server stored', async () => {
+  let stored = 'old';
+  const patches: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/expenses')) return new Response('[]');
+    if (init?.method === 'PATCH') { patches.push(JSON.parse(String(init.body))); stored = 'сохранено сервером'; }
+    return new Response(JSON.stringify({ ...invoice, notes: stored }));
+  }));
+  tree = create(<QueryClientProvider client={client}>
+    <InvoiceDetailsDialog open onOpenChange={() => {}} invoiceId={id} canEdit userRole="admin" />
+  </QueryClientProvider>);
+  await wait(100);
+  expect(byTestId('button-save-invoice-notes').props.disabled).toBe(true);
+
+  notesField().props.onChange({ target: { value: 'набрано' } });
+  await wait(20);
+  byTestId('button-save-invoice-notes').props.onClick();
+  await wait(200);
+
+  expect(patches).toEqual([{ notes: 'набрано' }]);
+  expect(notesField().props.value).toBe('сохранено сервером');
+  expect(byTestId('button-save-invoice-notes').props.disabled).toBe(true);
+});

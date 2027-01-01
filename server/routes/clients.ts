@@ -102,7 +102,9 @@ clientsRouter.patch("/api/clients/:id", authMiddleware, requireRole("admin", "as
     const body = bodyOf(req);
     const fields = parseInput(clientInput.partial(), pick(body, CLIENT_WRITABLE_FIELDS));
     if (fields.ok === false) return res.status(400).json({ error: fields.error });
-    const links = parseInput(partnerLinksInput, { partnerIds: partnerIdsOf(body.partnerIds) });
+    // Связи с партнёрами при правке меняет только администратор: остальным ролям сервер их
+    // не показывает, поэтому список из их окна пустой и настоящих связей не отражает.
+    const links = parseInput(partnerLinksInput, { partnerIds: role === "admin" ? partnerIdsOf(body.partnerIds) : undefined });
     if (links.ok === false) return res.status(400).json({ error: links.error });
     const client = await storage.updateClient(id, fields.data);
     if (!client) return res.status(404).json({ error: "Client not found" });

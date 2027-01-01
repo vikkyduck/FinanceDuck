@@ -14,6 +14,7 @@ import { ReceivablesCard } from "./ReceivablesCard";
 import { PayablesCard } from "./PayablesCard";
 import { OwnerTransfersCard } from "./OwnerTransfersCard";
 import { PackagesReviewCard } from "./PackagesReviewCard";
+import { YearSelect } from "@/components/shared/YearSelect";
 import {
   TrendingUp, 
   Scale,
@@ -208,7 +209,7 @@ const RecurringList = ({ year, month, isOpen }: RecurringListProps) => {
       {recurring.map(rec => (
         <Link
           key={rec.id}
-          to="/recurring-invoices"
+          to="/invoices?tab=recurring"
           className="flex items-center justify-between gap-2 p-1.5 rounded hover-elevate text-sm group"
           data-testid={`link-recurring-${rec.id}`}
         >
@@ -384,21 +385,7 @@ export const AdminDashboardMetrics = () => {
               <TrendingUp className="h-5 w-5" />
               Годовая сводка
             </CardTitle>
-            <Select
-              value={selectedYear.toString()}
-              onValueChange={(val) => setSelectedYear(parseInt(val))}
-            >
-              <SelectTrigger className="w-[120px]" data-testid="select-year">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {availableYears.map((year) => (
-                  <SelectItem key={year} value={year.toString()}>
-                    {year}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <YearSelect value={selectedYear} years={availableYears} onChange={setSelectedYear} />
           </div>
         </CardHeader>
         <CardContent className="relative z-[2]">

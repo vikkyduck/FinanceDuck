@@ -2,6 +2,7 @@ import { InvoiceArchiveFilter } from './filters/InvoiceArchiveFilter';
 import { invalidateFinancialQueries } from '@/lib/financialQueries';
 import { InvoicePagination } from './InvoicePagination';
 import { usePagedInvoices } from "@/hooks/usePagedInvoices";
+import { useUrlCommand } from "@/hooks/useUrlCommand";
 import { useEffect, useState, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -49,7 +50,6 @@ interface UnifiedInvoicesListProps {
   clientId?: string;
   enableDelete?: boolean;
   enableRealtime?: boolean;
-  initialStatusFilter?: InvoiceStatus;
 }
 
 export const UnifiedInvoicesList = ({ 
@@ -59,7 +59,6 @@ export const UnifiedInvoicesList = ({
   clientId, 
   enableDelete = false,
   enableRealtime = false,
-  initialStatusFilter
 }: UnifiedInvoicesListProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const openInvoiceParam = searchParams.get('open');
@@ -89,7 +88,7 @@ export const UnifiedInvoicesList = ({
     searchQuery, setSearchQuery, statusFilter, setStatusFilter, sortBy, setSortBy,
     clientFilter, setClientFilter, partnerFilter, setPartnerFilter, monthFilter, setMonthFilter,
     clients, partners, statusCounts,
-  } = usePagedInvoices(role, statusParam || initialStatusFilter, enableRealtime);
+  } = usePagedInvoices(role, statusParam ?? undefined, enableRealtime);
   const filteredInvoices = invoices;
   const archiveFilter = role === 'admin' ? <InvoiceArchiveFilter value={archive} onChange={setArchive} /> : null;
   const pagination = <InvoicePagination page={page} pages={pages} total={total} onPage={setPage} disabled={loading} />;
@@ -128,14 +127,9 @@ export const UnifiedInvoicesList = ({
     }
   }, [invoicesError]);
 
-  // ?statusFilter=... из URL — quick-action из ⌘K-палитры.
-  // Применяется и при заходе на страницу, и если юзер уже на /invoices.
-  useEffect(() => {
-    if (statusParam && statusParam !== statusFilter) {
-      setStatusFilter(statusParam);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusParam]);
+  // ?statusFilter=... из адреса: значок просрочки и быстрые действия поиска. Команда применяется
+  // и убирается из адреса, поэтому повторный переход срабатывает и после ручной смены фильтра.
+  useUrlCommand('statusFilter', (status) => setStatusFilter(status as InvoiceStatus));
 
   useEffect(() => {
     if (openInvoiceParam) {

@@ -17,7 +17,6 @@ const InvoicesListPage = () => {
   const { role, isLoading } = useAuth();
   const { viewMode, setViewMode } = useViewMode();
   const [searchParams] = useSearchParams();
-  const showAlerts = searchParams.get('alerts') === 'true';
   const urlTab = searchParams.get('tab');
   const defaultTab = urlTab === 'recurring' ? 'recurring' : 'all';
 
@@ -107,10 +106,7 @@ const InvoicesListPage = () => {
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.3 }}
             >
-              <AdminInvoicesList 
-                viewMode={viewMode}
-                initialStatusFilter={showAlerts ? 'overdue' : undefined}
-              />
+              <AdminInvoicesList viewMode={viewMode} />
             </motion.div>
           </TabsContent>
         </AnimatePresence>

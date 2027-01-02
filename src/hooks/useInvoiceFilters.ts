@@ -174,7 +174,6 @@ export const useInvoiceFilters = (
         result = result.filter(
           (inv) =>
             inv.status === "sent" &&
-            !inv.actual_payment_date &&
             Boolean(inv.payment_date && inv.payment_date < today)
         );
       } else {
@@ -219,7 +218,6 @@ export const useInvoiceFilters = (
       overdue: invoices.filter(
         (inv) =>
           inv.status === "sent" &&
-          !inv.actual_payment_date &&
           Boolean(inv.payment_date && inv.payment_date < today)
       ).length,
     };

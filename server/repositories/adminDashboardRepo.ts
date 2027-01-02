@@ -1,4 +1,5 @@
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { overdueInvoice } from "../invoiceQuery";
 import { parseNum } from "../../shared/financialEngine";
 import { clients, invoiceCalculations, invoices, partners } from "../../shared/schema";
 import { db as _db } from "../db";
@@ -309,12 +310,7 @@ export async function getDashboardInvoices(db: DB, year: number, month: number, 
         sql`DATE(${invoices.createdAt}) BETWEEN ${monthStartStr}::date AND ${monthEndStr}::date`,
       ); break;
     case 'overdue':  // долги к сбору «как сейчас» (месяц игнорируется)
-      where = and(
-        eq(invoices.status, 'sent'),
-        isNull(invoices.actualPaymentDate),
-        isNotNull(invoices.paymentDate),
-        sql`${invoices.paymentDate} < CURRENT_DATE`,
-      ); break;
+      where = overdueInvoice; break;
     case 'drafts_no_date': // черновики без плановой даты (месяц игнорируется)
       where = and(eq(invoices.status, 'draft'), isNull(invoices.paymentDate)); break;
   }

@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { overdueInvoice } from "../invoiceQuery";
 import { parseNum } from "../../shared/financialEngine";
 import { clients, invoiceCalculations, invoiceExpenses, invoices, partnerPayments, partners } from "../../shared/schema";
 import { db as _db } from "../db";
@@ -335,25 +336,24 @@ export async function getPartnerDebtDetails(db: DB, partnerId: string): Promise<
 }
 
 /** "Нам должны" for the owner. Clients of directToOwner partners pay the owner, so their
- *  sent and unpaid invoices are owed in full. Other partners owe what they received from
- *  clients and have not transferred yet. */
+ *  sent invoices are owed in full: the status decides whether an invoice is paid. Other
+ *  partners owe what they received from clients and have not transferred yet. */
 export async function getReceivables(db: DB): Promise<{
   clients: { total: number; count: number; overdueTotal: number; overdueCount: number };
   partners: { total: number; count: number };
 }> {
   const bill = sql`COALESCE(${invoiceCalculations.clientBill}, ${invoices.clientBill}, 0)`;
-  const overdue = sql`${invoices.paymentDate} IS NOT NULL AND ${invoices.paymentDate} < CURRENT_DATE`;
   const [clientRow] = await db
     .select({
       total: sql<string>`COALESCE(SUM(${bill}), 0)`,
       count: sql<number>`COUNT(*)::int`,
-      overdueTotal: sql<string>`COALESCE(SUM(CASE WHEN ${overdue} THEN ${bill} END), 0)`,
-      overdueCount: sql<number>`(COUNT(*) FILTER (WHERE ${overdue}))::int`,
+      overdueTotal: sql<string>`COALESCE(SUM(CASE WHEN ${overdueInvoice} THEN ${bill} END), 0)`,
+      overdueCount: sql<number>`(COUNT(*) FILTER (WHERE ${overdueInvoice}))::int`,
     })
     .from(invoices)
     .innerJoin(partners, eq(invoices.partnerId, partners.id))
     .leftJoin(invoiceCalculations, eq(invoices.id, invoiceCalculations.invoiceId))
-    .where(and(eq(invoices.status, 'sent'), isNull(invoices.actualPaymentDate), eq(partners.directToOwner, true)));
+    .where(and(eq(invoices.status, 'sent'), eq(partners.directToOwner, true)));
 
   const debts = (await getPartnerDebtSummaries(db)).filter(s => s.remaining > 0);
   return {

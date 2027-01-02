@@ -24,6 +24,12 @@ export const invoiceQueryInput = invoiceQueryFields.refine(query => query.page *
   .refine(query => !query.dateFrom || !query.dateTo || query.dateFrom <= query.dateTo, 'Начало периода позже конца');
 export type InvoiceQuery = z.infer<typeof invoiceQueryInput>;
 
+/** Единственное определение просрочки: счёт в статусе «Отправлен», и плановая дата оплаты раньше сегодняшнего дня.
+ *  Оплачен счёт или нет, решает статус: дата фактической оплаты в правило не входит. */
+export const overdueInvoice = sql`(${invoices.status} = 'sent' AND ${invoices.paymentDate} < CURRENT_DATE)`;
+/** Сколько дней прошло с плановой даты оплаты. */
+export const daysOverdue = sql<number>`(CURRENT_DATE - ${invoices.paymentDate})::int`;
+
 export function invoiceScope(actor: InvoiceActor): SQL | undefined {
   switch (actor.role) {
     case 'admin': return undefined;
@@ -43,7 +49,7 @@ export function invoiceFilters(actor: InvoiceActor, query: Partial<InvoiceQuery>
   if (query.invoiceId) terms.push(eq(invoices.id, query.invoiceId));
   if (query.clientId) terms.push(eq(invoices.clientId, query.clientId));
   if (query.partnerId) terms.push(eq(invoices.partnerId, query.partnerId));
-  if (query.status === 'overdue') terms.push(sql`${invoices.status} = 'sent' AND ${invoices.actualPaymentDate} IS NULL AND ${invoices.paymentDate} < CURRENT_DATE`);
+  if (query.status === 'overdue') terms.push(overdueInvoice);
   else if (query.status && query.status !== 'all') terms.push(eq(invoices.status, query.status));
   if (query.month) terms.push(sql`${invoices.createdAt} >= ${query.month + '-01'}::date AND ${invoices.createdAt} < ${query.month + '-01'}::date + INTERVAL '1 month'`);
   const dates = and(query.dateFrom ? sql`${invoices.paymentDate} >= ${query.dateFrom}::date` : undefined,

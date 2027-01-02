@@ -20,7 +20,7 @@ import {
 import {
   eq, and, desc, asc, inArray, isNull, or, isNotNull, sql,
 } from "drizzle-orm";
-import { invoiceFilters, invoiceOrder, invoiceScope, type InvoiceQuery } from "../invoiceQuery";
+import { invoiceFilters, invoiceOrder, invoiceScope, overdueInvoice, type InvoiceQuery } from "../invoiceQuery";
 import { calculateBookedFinancials, parseNum, type FinancialInputs } from "../../shared/financialEngine";
 
 type DB = typeof _db;
@@ -260,7 +260,7 @@ export async function getInvoiceListMetadata(db: DBorTx, actor: { role: UserRole
     all: sql<number>`COUNT(*)::int`, draft: sql<number>`COUNT(*) FILTER (WHERE ${invoices.status} = 'draft')::int`,
     sent: sql<number>`COUNT(*) FILTER (WHERE ${invoices.status} = 'sent')::int`, paid: sql<number>`COUNT(*) FILTER (WHERE ${invoices.status} = 'paid')::int`,
     cancelled: sql<number>`COUNT(*) FILTER (WHERE ${invoices.status} = 'cancelled')::int`,
-    overdue: sql<number>`COUNT(*) FILTER (WHERE ${invoices.status} = 'sent' AND ${invoices.actualPaymentDate} IS NULL AND ${invoices.paymentDate} < CURRENT_DATE)::int`,
+    overdue: sql<number>`COUNT(*) FILTER (WHERE ${overdueInvoice})::int`,
   }).from(invoices).where(invoiceFilters(actor, { archive: filters.archive }));
   const scope = invoiceFilters(actor, { archive: filters.archive }) ?? sql`true`;
   const clientOptions = await db.select({ id: clients.id, name: clients.name }).from(clients)

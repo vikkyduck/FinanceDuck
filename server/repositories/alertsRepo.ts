@@ -12,7 +12,7 @@ import {
 import { parseNum } from "../../shared/financialEngine";
 import type { OverdueInvoice } from "../storage";
 import type { InvoiceActor } from '../invoiceAccess';
-import { invoiceScope } from '../invoiceQuery';
+import { daysOverdue, invoiceFilters, invoiceScope, overdueInvoice } from '../invoiceQuery';
 
 type DB = typeof _db;
 
@@ -42,30 +42,22 @@ export async function getPriorityActions(db: DB, actor: InvoiceActor): Promise<A
     .select({
       id: invoices.id,
       invoiceNumber: invoices.invoiceNumber,
-      paymentDate: invoices.paymentDate,
+      daysOverdue,
       clientName: clients.name,
       clientBill: invoiceCalculations.clientBill,
     })
     .from(invoices)
     .leftJoin(clients, eq(invoices.clientId, clients.id))
     .leftJoin(invoiceCalculations, eq(invoices.id, invoiceCalculations.invoiceId))
-    .where(
-      and(
-        eq(invoices.status, 'sent'),
-        invoiceScope(actor),
-        isNull(invoices.actualPaymentDate),
-        sql`${invoices.paymentDate} < ${today.toISOString().split('T')[0]}`
-      )
-    );
+    .where(and(invoiceScope(actor), overdueInvoice));
 
   for (const inv of overdueInvoices) {
-    const daysOverdue = Math.floor((today.getTime() - new Date(inv.paymentDate!).getTime()) / (1000 * 60 * 60 * 24));
     const clientBill = parseNum(inv.clientBill);
     actions.push({
       id: inv.id,
       type: 'overdue',
-      priority: daysOverdue * clientBill,
-      title: `Просрочен на ${daysOverdue} дн.`,
+      priority: inv.daysOverdue * clientBill,
+      title: `Просрочен на ${inv.daysOverdue} дн.`,
       description: `Счет ${inv.invoiceNumber} • ${inv.clientName || 'N/A'}`,
       amount: clientBill,
       actionType: 'mark_paid',
@@ -147,22 +139,16 @@ export async function getAlertCounts(db: DB, actor: InvoiceActor): Promise<{
   pendingInvoices: number;
   unresolvedSecurityEvents: number;
 }> {
-  const today = new Date();
   let overdueCount = 0;
 
   if (actor.role === 'admin' || actor.role === 'assistant') {
-    const overdueInvoices = await db
-      .select({ id: invoices.id })
+    // Значок считает те же счета, что откроет список по нажатию на него:
+    // /invoices?statusFilter=overdue, у администратора это рабочие счета без архива.
+    const [row] = await db
+      .select({ count: sql<number>`COUNT(*)::int` })
       .from(invoices)
-      .where(
-        and(
-          eq(invoices.status, 'sent'),
-          invoiceScope(actor),
-          isNull(invoices.actualPaymentDate),
-          sql`${invoices.paymentDate} < ${today.toISOString().split('T')[0]}`
-        )
-      );
-    overdueCount = overdueInvoices.length;
+      .where(invoiceFilters(actor, { status: 'overdue', archive: 'active' }));
+    overdueCount = row.count;
   }
 
   // Pending invoices (drafts)
@@ -180,47 +166,32 @@ export async function getAlertCounts(db: DB, actor: InvoiceActor): Promise<{
 }
 
 export async function getOverdueInvoices(db: DB): Promise<OverdueInvoice[]> {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const overdueResults = await db
+  const rows = await db
     .select({
-      invoice: invoices,
-      calculations: invoiceCalculations,
+      id: invoices.id,
+      invoiceNumber: invoices.invoiceNumber,
+      paymentDate: invoices.paymentDate,
       clientName: clients.name,
       partnerName: partners.name,
+      clientBill: invoiceCalculations.clientBill,
+      daysOverdue,
     })
     .from(invoices)
     .leftJoin(invoiceCalculations, eq(invoices.id, invoiceCalculations.invoiceId))
     .leftJoin(clients, eq(invoices.clientId, clients.id))
     .leftJoin(partners, eq(invoices.partnerId, partners.id))
-    .where(eq(invoices.status, 'sent'));
-  
-  const overdueInvoices: OverdueInvoice[] = [];
-  
-  for (const row of overdueResults) {
-    if (!row.invoice.paymentDate) continue;
-    
-    const paymentDate = new Date(row.invoice.paymentDate);
-    paymentDate.setHours(0, 0, 0, 0);
-    
-    if (paymentDate >= today) continue;
-    
-    const daysOverdue = Math.floor((today.getTime() - paymentDate.getTime()) / (1000 * 60 * 60 * 24));
-    
-    overdueInvoices.push({
-      id: row.invoice.id,
-      invoiceNumber: row.invoice.invoiceNumber,
-      paymentDate: row.invoice.paymentDate,
-      clientName: row.clientName || 'Неизвестно',
-      partnerName: row.partnerName || 'Неизвестно',
-      amount: parseNum(row.calculations?.clientBill),
-      daysOverdue,
-    });
-  }
-  
-  // Sort by days overdue (most overdue first)
-  return overdueInvoices.sort((a, b) => b.daysOverdue - a.daysOverdue);
+    .where(overdueInvoice)
+    .orderBy(invoices.paymentDate); // most overdue first
+
+  return rows.map(row => ({
+    id: row.id,
+    invoiceNumber: row.invoiceNumber,
+    paymentDate: row.paymentDate!,
+    clientName: row.clientName || 'Неизвестно',
+    partnerName: row.partnerName || 'Неизвестно',
+    amount: parseNum(row.clientBill),
+    daysOverdue: row.daysOverdue,
+  }));
 }
 
 export async function getOverdueInvoicesDetailed(db: DB, actor: InvoiceActor): Promise<Array<{
@@ -233,8 +204,6 @@ export async function getOverdueInvoicesDetailed(db: DB, actor: InvoiceActor): P
   partner_name: string;
   client_bill: number;
 }>> {
-  const today = new Date();
-  
   const overdueInvoices = await db
     .select({
       id: invoices.id,
@@ -243,32 +212,23 @@ export async function getOverdueInvoicesDetailed(db: DB, actor: InvoiceActor): P
       clientName: clients.name,
       partnerName: partners.name,
       clientBill: invoiceCalculations.clientBill,
+      daysOverdue,
     })
     .from(invoices)
     .leftJoin(clients, eq(invoices.clientId, clients.id))
     .leftJoin(partners, eq(invoices.partnerId, partners.id))
     .leftJoin(invoiceCalculations, eq(invoices.id, invoiceCalculations.invoiceId))
-    .where(
-      and(
-        eq(invoices.status, 'sent'),
-        invoiceScope(actor),
-        sql`${invoices.paymentDate} < ${today.toISOString().split('T')[0]}`
-      )
-    )
+    .where(and(invoiceScope(actor), overdueInvoice))
     .orderBy(invoices.paymentDate);
 
-  return overdueInvoices.map(inv => {
-    const paymentDate = new Date(inv.paymentDate!);
-    const overdueDays = Math.floor((today.getTime() - paymentDate.getTime()) / (1000 * 60 * 60 * 24));
-    return {
-      id: inv.id,
-      invoice_number: inv.invoiceNumber || '',
-      payment_date: inv.paymentDate || '',
-      overdue_days: overdueDays,
-      priority_level: overdueDays >= 30 ? 'high' : 'normal',
-      client_name: inv.clientName || '',
-      partner_name: inv.partnerName || '',
-      client_bill: parseNum(inv.clientBill),
-    };
-  });
+  return overdueInvoices.map(inv => ({
+    id: inv.id,
+    invoice_number: inv.invoiceNumber || '',
+    payment_date: inv.paymentDate || '',
+    overdue_days: inv.daysOverdue,
+    priority_level: inv.daysOverdue >= 30 ? 'high' : 'normal',
+    client_name: inv.clientName || '',
+    partner_name: inv.partnerName || '',
+    client_bill: parseNum(inv.clientBill),
+  }));
 }

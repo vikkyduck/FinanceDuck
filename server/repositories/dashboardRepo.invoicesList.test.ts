@@ -83,13 +83,14 @@ describe("getDashboardInvoices — категории", () => {
     expect(nums(await getDashboardInvoices(asDb(), 2026, 2, "drafts"))).toEqual(["D-1"]);
   });
 
-  it("overdue: sent, не оплачен, срок прошёл (месяц игнорируется)", async () => {
+  it("overdue: sent, срок прошёл (месяц игнорируется); оплачен счёт или нет, решает статус", async () => {
     await mk({ status: "sent", paymentDate: "2020-01-01" });                                   // D-1 ✓ давно
     await mk({ status: "sent", paymentDate: "2099-01-01" });                                   // D-2 срок впереди
-    await mk({ status: "sent", paymentDate: "2020-02-01", actualPaymentDate: "2020-02-05" });  // D-3 оплачен фактически
+    await mk({ status: "sent", paymentDate: "2020-02-01", actualPaymentDate: "2020-02-05" });  // D-3 ✓ возвращён из «Оплачен», дата оплаты осталась
     await mk({ status: "draft", paymentDate: "2020-03-01" });                                  // D-4 не sent
     await mk({ status: "sent", paymentDate: null });                                           // D-5 нет срока
-    expect(nums(await getDashboardInvoices(asDb(), 2026, 2, "overdue"))).toEqual(["D-1"]);
+    await mk({ status: "paid", paymentDate: "2020-04-01", actualPaymentDate: "2020-04-05" });  // D-6 оплачен
+    expect(nums(await getDashboardInvoices(asDb(), 2026, 2, "overdue"))).toEqual(["D-1", "D-3"]);
   });
 
   it("drafts_no_date: черновики без плановой даты (месяц игнорируется)", async () => {

@@ -1,5 +1,5 @@
 import type { InvoiceActor } from './invoiceAccess';
-import { invoiceScope } from './invoiceQuery';
+import { invoiceScope, overdueInvoice } from './invoiceQuery';
 import * as financialReportsRepo from './repositories/financialReportsRepo';
 import * as exportRepo from "./repositories/exportRepo";
 import type { StorageOperations } from "./storagePorts";
@@ -102,13 +102,13 @@ export class DatabaseStorage implements StorageOperations {
       .select({
         invoice: invoices,
         calculations: invoiceCalculations,
+        overdue: sql<boolean | null>`${overdueInvoice}`,
       })
       .from(invoices)
       .leftJoin(invoiceCalculations, eq(invoices.id, invoiceCalculations.invoiceId));
     // Тот же fail-closed скоуп, что у списка счетов: без привязки клиент и партнёр не видят ничего.
     const results = await query.where(invoiceScope({ role, partnerId, clientId }));
-    
-    const today = new Date();
+
     let totalInvoices = 0;
     let paidInvoices = 0;
     let pendingInvoices = 0;
@@ -149,11 +149,8 @@ export class DatabaseStorage implements StorageOperations {
       } else {
         pendingInvoices++;
         pendingClientBill += clientBill;
-        
-        if (inv.paymentDate && new Date(inv.paymentDate) < today) {
-          overdueInvoices++;
-        }
       }
+      if (r.overdue) overdueInvoices++;
       
       if (calc) {
         const scheme = inv.scheme;
